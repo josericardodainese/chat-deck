@@ -39,4 +39,6 @@ O contador é experimental, baseado em prefixos numéricos no título e rótulos
 4. Redimensionar a janela e os painéis, verificar o modo compacto e testar a opção de fechar painel.
 5. Verificar login SSO/pop-ups e links externos, quando aplicável.
 
-Os dados de sites ficam no WebKit local. Remover um painel remove sua configuração, mas não apaga automaticamente os dados locais do perfil. Nenhuma telemetria é enviada pelo ChatDeck.
+Os dados de sites ficam no WebKit local. Fechar um painel remove sua configuração e apaga o perfil WebKit correspondente (login, cookies e cache). Nenhuma telemetria é enviada pelo ChatDeck.
+
+Os painéis carregam apenas HTTPS: endereços `http://` digitados ou salvos são convertidos para `https://`, e links HTTP dentro da página são abertos no navegador padrão em vez de no perfil autenticado.

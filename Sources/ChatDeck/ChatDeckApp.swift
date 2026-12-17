@@ -189,7 +189,7 @@ struct PaneView: View {
                 Text("Editar painel").font(.title2.bold())
                 TextField("Nome", text: $name)
                 TextField("Endereço", text: $address)
-                if invalid { Text("Informe um endereço HTTP ou HTTPS válido.").foregroundStyle(.red).font(.caption) }
+                if invalid { Text("Informe um endereço HTTPS válido.").foregroundStyle(.red).font(.caption) }
                 HStack {
                     Spacer()
                     Button("Cancelar") { editing = false }.keyboardShortcut(.cancelAction)
@@ -208,7 +208,7 @@ struct PaneView: View {
             Button("Cancelar", role: .cancel) {}
             Button("Fechar", role: .destructive) { close() }
         } message: {
-            Text("O painel será removido do layout. Os dados locais da sessão não serão apagados.")
+            Text("O painel será removido e o login, os cookies e o cache desta conta serão apagados deste Mac.")
         }
     }
 

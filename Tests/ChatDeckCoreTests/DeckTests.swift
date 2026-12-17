@@ -7,7 +7,13 @@ final class DeckTests: XCTestCase {
         XCTAssertNotNil(Panel.address("https://chat.google.com/u/2/"))
         XCTAssertNil(Panel.address("file:///tmp/private"))
         XCTAssertNil(Panel.address("javascript:alert(1)"))
+        XCTAssertNil(Panel.address("mailto:a@example.com"))
+        XCTAssertEqual(Panel.address("localhost:8443/x")?.absoluteString, "https://localhost:8443/x")
         XCTAssertNil(Panel.address("https://user:secret@example.com"))
+        XCTAssertEqual(Panel.address("http://chat.google.com/u/1/")?.absoluteString, "https://chat.google.com/u/1/")
+        XCTAssertEqual(Panel.address("http://example.com:80/x")?.absoluteString, "https://example.com/x")
+        XCTAssertTrue(Panel.isSecureWebURL(URL(string: "https://chat.google.com/")!))
+        XCTAssertFalse(Panel.isSecureWebURL(URL(string: "http://chat.google.com/")!))
         XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com/")!))
         XCTAssertFalse(Panel.isGoogleLogin(URL(string: "https://accounts.google.com.example.com")!))
     }
@@ -23,6 +29,9 @@ final class DeckTests: XCTestCase {
         XCTAssertNotEqual(a.id, b.id)
         store.save([a, b])
         XCTAssertEqual(store.load(), [a, b])
+        let legacy = Panel(name: "Antigo", url: URL(string: "http://chat.google.com/")!)
+        store.save([legacy])
+        XCTAssertEqual(store.load().first?.url.absoluteString, "https://chat.google.com/")
     }
 
     func testLayoutAndResize() {

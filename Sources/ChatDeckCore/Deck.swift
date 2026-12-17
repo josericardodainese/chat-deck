@@ -18,9 +18,25 @@ public struct Panel: Codable, Identifiable, Equatable {
     public static func address(_ input: String) -> URL? {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
-        let normalized = value.contains("://") ? value : "https://" + value
-        guard let url = URL(string: normalized), isWebURL(url) else { return nil }
-        return url
+        // "javascript:…" or "mailto:…" carry a scheme; "host:8080" does not.
+        let hasScheme = value.contains("://") || value.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:(?![0-9])"#, options: .regularExpression) != nil
+        let normalized = hasScheme ? value : "https://" + value
+        guard let url = URL(string: normalized) else { return nil }
+        return secure(url)
+    }
+
+    /// Panels only load over HTTPS; plain HTTP addresses are upgraded.
+    public static func secure(_ url: URL) -> URL? {
+        guard isWebURL(url) else { return nil }
+        if url.scheme?.lowercased() == "https" { return url }
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.scheme = "https"
+        if components?.port == 80 { components?.port = nil }
+        return components?.url
+    }
+
+    public static func isSecureWebURL(_ url: URL) -> Bool {
+        isWebURL(url) && url.scheme?.lowercased() == "https"
     }
 
     public static func isWebURL(_ url: URL) -> Bool {
@@ -77,7 +93,12 @@ public struct DeckStorage {
            let panels = try? JSONDecoder().decode([Panel].self, from: data),
            !panels.isEmpty {
             var seen = Set<UUID>()
-            let valid = panels.filter { seen.insert($0.id).inserted && Panel.isWebURL($0.url) }
+            let valid = panels.compactMap { panel -> Panel? in
+                guard seen.insert(panel.id).inserted, let url = Panel.secure(panel.url) else { return nil }
+                var copy = panel
+                copy.url = url
+                return copy
+            }
             if !valid.isEmpty { return valid }
         }
         return [Panel(name: "Chat 1")]

@@ -54,8 +54,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         navigate(panel.url)
     }
 
-    func navigate(_ url: URL) {
-        guard Panel.isWebURL(url) else { return }
+    func navigate(_ requested: URL) {
+        guard let url = Panel.secure(requested) else { return }
         error = nil
         panel.url = url
         onChange?()
@@ -79,7 +79,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     private func captureURL() {
-        guard active, let url = webView.url, Panel.isWebURL(url) else { return }
+        guard active, let url = webView.url, Panel.isSecureWebURL(url) else { return }
         currentURL = url
         // Login redirects can contain temporary tokens. Restore the actual destination instead.
         guard !Panel.isGoogleLogin(url), panel.url != url else { return }
@@ -167,8 +167,12 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if url.scheme == "about" || Panel.isWebURL(url) { decisionHandler(.allow) }
-        else {
+        if url.scheme == "about" || Panel.isSecureWebURL(url) { decisionHandler(.allow) }
+        else if Panel.isWebURL(url) {
+            // Never load plain HTTP inside an authenticated profile; hand top-level links to the browser.
+            if action.targetFrame?.isMainFrame ?? true { NSWorkspace.shared.open(url) }
+            decisionHandler(.cancel)
+        } else {
             // Do not automatically launch arbitrary custom protocols from a page.
             decisionHandler(.cancel)
         }

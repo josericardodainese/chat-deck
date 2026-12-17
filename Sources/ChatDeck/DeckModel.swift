@@ -30,10 +30,25 @@ final class DeckModel: ObservableObject {
 
     func remove(_ pane: WebPane) {
         guard panes.count > 1 else { return }
+        let id = pane.id
         pane.stop()
         panes.removeAll { $0.id == pane.id }
         save()
         updateBadge()
+        Task { await Self.removeSessionData(id) }
+    }
+
+    /// Deletes the panel's WebKit profile (cookies, login, cache). Retries while the web view is still being torn down.
+    private static func removeSessionData(_ id: UUID) async {
+        for attempt in 1...5 {
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: id)
+                return
+            } catch {
+                if attempt == 5 { NSLog("ChatDeck: could not remove session data for panel %@: %@", id.uuidString, error.localizedDescription) }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     func setWidths(_ widths: [Double], minimum: Double) {
