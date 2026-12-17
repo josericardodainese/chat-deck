@@ -78,8 +78,10 @@ public enum UnreadCount {
 
     public static func fromTitle(_ title: String, gmail: Bool = false) -> Int? {
         for pattern in gmail ? gmailPatterns : chatPatterns {
-            if let range = title.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
-                return Int(title[range].filter(\.isASCII).filter(\.isNumber))
+            // Labels contain no parentheses, so the first "(N)" in the match is the count.
+            if let range = title.range(of: pattern, options: [.regularExpression, .caseInsensitive]),
+               let count = title[range].range(of: #"\([0-9]{1,5}\)"#, options: .regularExpression) {
+                return Int(title[count].filter(\.isASCII).filter(\.isNumber))
             }
         }
         return nil

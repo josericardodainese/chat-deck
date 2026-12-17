@@ -61,6 +61,7 @@ final class DeckTests: XCTestCase {
         XCTAssertNil(UnreadCount.fromTitle("Inbox (3) - Google Chat"))
         XCTAssertEqual(UnreadCount.fromTitle("Chat (3) - a@b.com - Gmail", gmail: true), 3)
         XCTAssertEqual(UnreadCount.fromTitle("Inbox (27) - a@b.com - Gmail", gmail: true), 27)
+        XCTAssertEqual(UnreadCount.fromTitle("Inbox (3) - ana2@gmail.com - Gmail", gmail: true), 3)
         XCTAssertEqual(UnreadCount.fromTitle("Caixa de entrada (4) - a@empresa.com.br - Gmail", gmail: true), 4)
         XCTAssertNil(UnreadCount.fromTitle("(3) Reunião - a@b.com - Gmail", gmail: true))
         XCTAssertNil(UnreadCount.fromTitle("Inbox (3) promo - a@b.com - Gmail", gmail: true))
