@@ -92,19 +92,12 @@ public struct DeckStorage {
     }
 }
 
-public enum OAuthCallback: Equatable {
-    case code(String), denied, invalid
-    public static func parse(requestLine: String, state: String) -> OAuthCallback {
-        let parts = requestLine.split(separator: " ")
-        guard !state.isEmpty, parts.count == 3, parts[0] == "GET",
-              parts[1].hasPrefix("/oauth/callback?"),
-              let url = URLComponents(string: "http://127.0.0.1" + String(parts[1])),
-              url.path == "/oauth/callback", let items = url.queryItems,
-              items.filter({ $0.name == "state" }).count == 1,
-              items.first(where: { $0.name == "state" })?.value == state else { return .invalid }
-        if items.contains(where: { $0.name == "error" }) { return .denied }
-        guard items.filter({ $0.name == "code" }).count == 1,
-              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else { return .invalid }
-        return .code(code)
+public enum ProfileLock {
+    /// Chrome POSIX singleton lock targets are hostname-PID. Treat unknown
+    /// formats as unsafe; callers must never signal a process using this PID alone.
+    public static func pid(_ target: String) -> Int32? {
+        guard let separator = target.lastIndex(of: "-"), separator != target.startIndex,
+              let pid = Int32(target[target.index(after: separator)...]), pid > 1 else { return nil }
+        return pid
     }
 }

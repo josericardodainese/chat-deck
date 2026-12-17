@@ -1,30 +1,25 @@
-# ChatDeck
+# ChatDeck 0.4
 
-Uma janela nativa do macOS para organizar mensageiros web lado a lado. SwiftUI + WebKit, sem Electron ou dependências externas.
+Gerenciador nativo de janelas do Google Chrome para organizar contas de trabalho lado a lado no macOS. Não é um navegador embutido e não é um cliente da API do Google Chat.
 
-## Google Chat nativo (0.3 — implementação inicial)
+## Segurança e funcionamento
 
-Cada painel de Google Chat usa a API oficial com sua própria autorização OAuth. A tela de senha e consentimento abre apenas no navegador padrão. O callback OAuth usa HTTP exclusivamente no loopback 127.0.0.1 em porta temporária, conforme o fluxo desktop do Google; as APIs externas usam HTTPS. PKCE S256, state aleatório, timeout, validação do caminho e bloqueio de redirecionamentos das chamadas com token. Os tokens e o cliente OAuth ficam no Keychain local; não são escritos no UserDefaults, repositório ou logs. Nenhum token é compartilhado com uma WebView. Os demais sites continuam em WebKit com HTTPS.
+- Usa o Google Chrome estável já instalado no Mac, com verificação da assinatura Apple/Google (bundle com.google.Chrome, Team ID EQHXZ8M8AV).
+- Cada painel inicia uma instância Chrome convencional com diretório de dados exclusivo. A barra de endereço e as proteções normais do Chrome permanecem presentes. Não habilita depuração remota, não desabilita sandbox/TLS, não modifica políticas corporativas, não importa cookies, não captura senhas e não solicita OAuth.
+- Use os perfis **somente se o administrador da organização permitir**. Se a organização exigir uma instância/perfil previamente gerenciado, utilize o navegador aprovado em vez desta instância independente.
+- Endereços de lançamento são validados: somente HTTPS, sem usuário/senha na URL. O Chrome controla os redirecionamentos e as páginas visitadas posteriormente; o ChatDeck não intercepta navegação. Configure "Sempre usar conexões seguras" no Chrome conforme as políticas da empresa. Isso alerta sobre HTTP, não substitui uma política empresarial que impeça exceções.
+- Os perfis ficam em ~/Library/ChatDeck/BrowserProfiles/<UUID>. O diretório está fora de Application Support para manter o cache derivado junto do perfil conforme a documentação Chromium. O ChatDeck não lê cookies, históricos, armazenamento ou conteúdo das páginas. Chrome pode armazenar dados conforme suas próprias políticas e sincronização; não habilite sincronização desnecessária.
+- **Fechar e excluir perfil** remove o painel, encerra graciosamente apenas o processo Chrome cuja identidade (PID, data de início e lock de perfil) foi confirmada, espera o encerramento e exclui o diretório. Nunca força o encerramento de um processo desconhecido. Se o Chrome estiver usando o perfil, a limpeza fica pendente e é repetida quando possível. Não revoga sessão remota nem elimina dados sincronizados ou baixados fora do perfil.
+- Em uma atualização, remove os tokens OAuth e perfis WebKit do ChatDeck das versões antigas. A API Google Chat não é usada. Você não precisa criar projeto, OAuth, faturamento ou dar permissões à API. Se chegou a conceder acesso no Google, revogue-o na página da sua conta Google.
+- A acessibilidade macOS é opcional e serve somente para obter as janelas das instâncias verificadas, ler o título e ajustar posição/tamanho. Sem ela, as janelas continuam funcionando manualmente. O macOS concede acesso amplo de Acessibilidade; habilite somente após revisar o código.
+- O contador do Dock é experimental: soma números explícitos nos títulos das janelas de Google Chat lançadas, quando existem. Não há leitura de mensagens, DOM, comunicação com a API ou extensão. Se o Google não expuser contagem no título, o badge poderá ficar vazio.
+- Cada janela Chrome é real, não um componente dentro de uma janela única. O controle ChatDeck pode organizar várias instâncias lado a lado. A URL de lançamento e o nome persistem, mas não coletamos automaticamente o endereço atual das páginas. O Chrome controla zoom, histórico e restauração de sessão.
 
-### Configurar um projeto OAuth (uma vez, na sua conta Google Cloud)
+## Compilar localmente
 
-1. Crie ou selecione um projeto no [Google Cloud Console](https://console.cloud.google.com/).
-2. Ative a [Google Chat API](https://console.cloud.google.com/apis/library/chat.googleapis.com) e configure a aplicação Chat nas configurações da API (nome, ícone e descrição). A documentação de autenticação exige conta Google Workspace Business ou Enterprise com acesso ao Chat; contas pessoais não estão validadas.
-3. Configure a tela de consentimento OAuth, público e usuários de teste. Para contas de organizações diferentes, a política de cada Workspace pode exigir aprovação do administrador. O escopo chat.messages.readonly é restrito; distribuição pública pode exigir verificação e auditoria do Google. Em modo de teste externo, tokens de atualização podem expirar após sete dias.
-4. Crie uma credencial OAuth tipo **Desktop app / Aplicativo para computador** em [Credenciais](https://console.cloud.google.com/apis/credentials). Baixe o JSON do cliente instalado. Não compartilhe o JSON nem commite no GitHub.
-5. No ChatDeck compilado localmente, importe o JSON e clique em **Conectar conta Google**. Escolha uma conta no navegador. Adicione painéis e repita para as demais contas. O mesmo cliente OAuth é armazenado localmente e pode ser usado por painéis novos.
+Requisitos: macOS 14+, Xcode 15.2+ ou Command Line Tools e Google Chrome estável instalado.
 
-Escopos solicitados: openid/email (identificar a conta), chat.spaces.readonly (listar), chat.messages.readonly (ler), chat.messages.create (enviar texto), chat.users.readstate (consultar/marcar leitura). Não solicita acesso ao Gmail, Drive ou senha.
-
-### Limitações desta primeira integração
-
-Lista espaços existentes, lê as 50 mensagens recentes da conversa selecionada, envia texto e permite marcar mensagens carregadas como lidas. A API pode omitir nomes de DMs/remetentes; nesses casos o painel mostra um identificador. Threads, anexos, busca, criação de novas conversas e histórico completo ainda não estão implementados. A cada 30 segundos atualiza conversas, mensagens abertas e estado de leitura de até 30 conversas recentes; o badge soma conversas com atividade posterior à leitura (não mensagens individuais, não é push e pode divergir do Google Chat). Quando a consulta é incompleta, a interface sinaliza contagem parcial. Desconectar/fechar remove tokens locais; não revoga a autorização no Google nem a sessão externa. Se a exclusão falhar, a interface sinaliza e tenta novamente na próxima ativação ou início. Para revogar concessões, use a página de segurança da própria conta Google.
-
-[OAuth desktop](https://developers.google.com/identity/protocols/oauth2/native-app) · [Escopos da API](https://developers.google.com/workspace/chat/authenticate-authorize) · [Política OAuth](https://developers.google.com/identity/protocols/oauth2/policies#use-secure-browsers).
-
-## Compilar no próprio Mac
-
-Requisitos: macOS 14+ e Xcode 15.2+ / Command Line Tools. Inspecione o código do seu repositório antes de compilar. Não utilize o ZIP da versão 0.1.0 para autenticar contas.
+Não use os ZIPs antigos para autenticar. Inspecione o código e compile no seu Mac:
 
 ```bash
 git clone https://github.com/josericardodainese/chat-deck.git
@@ -34,29 +29,31 @@ bash scripts/build-app.sh
 open dist/ChatDeck.app
 ```
 
-O clone baixa o código; os testes verificam a lógica; o script compila e empacota localmente; open abre o resultado. O build padrão usa assinatura ad hoc, não notarização. A CI verifica testes/compilação mas não distribui binários sem notarização. [Swift Package Manager](https://www.swift.org/documentation/package-manager/) · [Apple: Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/).
+O clone baixa o código do seu repositório, os testes verificam o núcleo, o script compila e empacota o app e open abre o resultado. A CI compila e testa, mas não distribui executáveis não notarizados.
 
-### Notarização opcional para distribuição
+Se você já clonou, atualize a branch antes de compilar. O build local usa assinatura ad hoc por padrão; isso **não é notarização**. Para distribuir com notarização, configure localmente sua identidade Developer ID Application e perfil notarytool no Keychain, indicando CHATDECK_SIGN_IDENTITY e CHATDECK_NOTARY_PROFILE ao script. Não compartilhe credenciais ou chaves.
 
-Com uma identidade válida Developer ID Application da sua própria conta Apple Developer e um perfil notarytool já configurado no Keychain, execute o script com as variáveis locais CHATDECK_SIGN_IDENTITY (nome da identidade) e CHATDECK_NOTARY_PROFILE (nome do perfil). Ele aplica assinatura com Hardened Runtime e timestamp, verifica a assinatura, envia ao notarytool, aguarda, anexa e valida o ticket e verifica o Gatekeeper. Nunca coloque certificados, senhas, chaves privadas ou tokens no repositório. Sem esses requisitos não há notarização; compilar localmente não equivale a notarizar. [Apple: notarização](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+## Como usar
 
-## Segurança
-- Apenas URLs HTTPS, sem credenciais embutidas na URL; HTTP, redirecionamentos inseguros e protocolos externos não autorizados são bloqueados.
-- ATS padrão sem exceções de segurança e regra WebKit para bloquear recursos HTTP. Se a regra não carregar, nenhuma página é aberta. Validação de certificados fica a cargo do WebKit/macOS, sem exceções.
-- Cada painel utiliza um perfil persistente exclusivo do WebKit. Ao fechar um painel, o app interrompe a WebView e exclui o perfil WebKit completo, incluindo cookies, armazenamento e cache. Perfis abandonados por versões anteriores ou interrupções são reconciliados no próximo início; falhas de remoção são sinalizadas e podem ser repetidas. Isso não revoga sessões do servidor nem apaga sessões do navegador externo.
-- Não há telemetria, captura de senha nem importação de cookies do navegador. O contador lê apenas números explícitos de não lidos quando disponíveis.
+1. Abra o ChatDeck compilado localmente e clique em + para criar os painéis.
+2. Use o menu de cada painel para definir nome e URL HTTPS.
+3. Clique em Abrir todos; autentique-se nas janelas originais do Chrome como faria normalmente, respeitando políticas da empresa.
+4. Opcionalmente permita Acessibilidade e clique em Organizar janelas. O layout automático é horizontal. O Chrome gerencia zoom.
+5. Para remover um painel, escolha Fechar e excluir perfil; se a limpeza estiver pendente, encerre a instância correspondente e clique em Tentar limpar. Fechar apenas a janela Chrome não apaga o perfil.
 
-## Usar
-- Clique no **+** (ou ⌘T) para adicionar um painel.
-- Clique no endereço abaixo do nome para editar nome e URL.
-- Arraste os separadores para ajustar a largura.
-- URLs seguras, nomes, zoom e proporções persistem localmente; o modo compacto usa zoom inicial de 85%.
-- No menu do painel, **Fechar painel e limpar sessão** remove seus dados locais. Fechar o último painel cria um painel vazio de sessão.
-- O contador do Dock é experimental, não usa uma API oficial, e não implementa push em segundo plano.
+## Validação necessária no Mac
 
-## Validação no Mac
-1. Confirme que HTTP digitado e redirecionamentos para HTTP são rejeitados.
-2. Abra um painel Google Chat, importe seu cliente desktop e confirme que a autorização abre somente no navegador padrão.
-3. Teste sessões com um site HTTPS de teste, sem credenciais sensíveis. Confirme que os perfis não interferem.
-4. Feche um painel, reabra um novo e confirme que a sessão antiga não reaparece. Confirme a ausência de aviso de erro na limpeza; repita após reiniciar.
-5. Verifique persistência de layout, conecte três contas de teste autorizadas, valide leitura, envio de texto, contagem aproximada no Dock e logout. Não use contas corporativas sem aprovação. A integração real depende da configuração OAuth e ainda precisa ser testada.
+- Testar Chrome instalado e assinatura verificada.
+- Validar três instâncias independentes e autenticação autorizada.
+- Testar endereços HTTP rejeitados, organização/limites de janela e restauração após reiniciar.
+- Confirmar exclusão de cada perfil e cache, incluindo cenário de processo ativo e interrupção da limpeza.
+- Validar título do Google Chat e contagem de notificações; não assumir precisão sem teste.
+- Verificar remoção de dados de versões antigas, com eventual aviso do Keychain.
+
+## Referências oficiais
+
+- [Isolamento de perfis e cache Chromium](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)
+- [Segurança do Chrome e conexões HTTPS](https://support.google.com/chrome/answer/10468685?hl=pt-BR)
+- [Acessibilidade macOS](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
+- [Apple: notarização](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+- [Swift Package Manager](https://www.swift.org/documentation/package-manager/)
