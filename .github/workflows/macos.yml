@@ -1,0 +1,17 @@
+name: macOS
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: bash scripts/build-app.sh
+      - run: ditto -c -k --keepParent dist/ChatDeck.app dist/ChatDeck-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatDeck-macOS
+          path: dist/ChatDeck-macOS.zip
