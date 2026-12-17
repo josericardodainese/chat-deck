@@ -17,7 +17,7 @@ private enum BrowserError: LocalizedError {
         case .unknownProcess: return "Não foi possível confirmar a identidade da janela Chrome. Feche a instância deste perfil e tente novamente."
         case .profileInUse: return "O Chrome ainda está usando o perfil. Feche suas janelas/saia dessa instância e tente novamente."
         case .tooNarrow: return "Não há espaço suficiente nesta tela para todas as janelas."
-        case .accessibility: return "Permita Acessibilidade para o ChatDeck somente se desejar organização automática."
+        case .accessibility: return "Permita Acessibilidade para o ChatDeck somente se desejar organização automática e contador de não lidas."
         case .windowUnavailable: return "Uma janela ainda não está disponível para organização."
         }
     }
@@ -280,7 +280,7 @@ final class BrowserModel: ObservableObject {
         for panel in panels {
             if let app = application(panel.id) {
                 live.insert(panel.id)
-                if Panel.isGoogleChat(panel.url), accessibility {
+                if Panel.supportsUnreadCount(panel.url), accessibility {
                     // Read only window titles, never address bar, DOM or chat contents.
                     let titles = WindowAccess.windows(app).compactMap(WindowAccess.title)
                     if let count = titles.compactMap(UnreadCount.fromTitle).max() { counts[panel.id] = count }

@@ -53,8 +53,8 @@ struct BrowserDeckView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "rectangle.split.3x1").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Organização automática").font(.subheadline.weight(.medium))
-                        Text("Opcional: conceda Acessibilidade para mover e dimensionar somente as janelas do ChatDeck. Sem isso, organize-as manualmente.")
+                        Text("Organização automática e contador").font(.subheadline.weight(.medium))
+                        Text("Opcional: conceda Acessibilidade para mover e dimensionar somente as janelas do ChatDeck e ler o título delas para contar não lidas. Sem isso, organize-as manualmente e o contador fica desligado.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

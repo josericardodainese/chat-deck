@@ -28,6 +28,12 @@ public struct Panel: Codable, Identifiable, Equatable {
             !(url.host ?? "").isEmpty && url.user == nil && url.password == nil
     }
 
+    /// Google Chat and Gmail (which embeds Chat) expose unread totals in the page title.
+    public static func supportsUnreadCount(_ url: URL) -> Bool {
+        guard isWebURL(url), let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) else { return false }
+        return host == "chat.google.com" || host == "mail.google.com"
+    }
+
     public static func isGoogleChat(_ url: URL) -> Bool {
         isWebURL(url) && url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == "chat.google.com"
     }
@@ -58,10 +64,20 @@ public enum DeckLayout {
 }
 
 public enum UnreadCount {
-    // Only explicit numeric title badges, not arbitrary numbers in conversation titles.
+    // Only explicit numeric title badges, not arbitrary numbers in conversation titles:
+    // "(3) Google Chat" or a known Google label followed by the count, e.g. "Chat (3) - …", "Inbox (3) - …".
+    private static let patterns = [
+        #"^\s*\(([0-9]{1,5})\)"#,
+        #"^\s*(?:Google Chat|Chat|Bate-papo|Inbox|Caixa de entrada|Entrada)\s*\(([0-9]{1,5})\)(?:\s|$)"#
+    ]
+
     public static func fromTitle(_ title: String) -> Int? {
-        guard let range = title.range(of: #"^\s*\([0-9]{1,5}\)"#, options: .regularExpression) else { return nil }
-        return Int(title[range].filter { $0.isNumber })
+        for pattern in patterns {
+            if let range = title.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
+                return Int(title[range].filter(\.isASCII).filter(\.isNumber))
+            }
+        }
+        return nil
     }
 
     public static func dockLabel(_ counts: [Int]) -> String? {
