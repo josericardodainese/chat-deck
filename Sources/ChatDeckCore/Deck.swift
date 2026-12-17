@@ -65,14 +65,19 @@ public enum DeckLayout {
 
 public enum UnreadCount {
     // Only explicit numeric title badges, not arbitrary numbers in conversation titles:
-    // "(3) Google Chat" or a known Google label followed by the count, e.g. "Chat (3) - …", "Inbox (3) - …".
-    private static let patterns = [
+    // "(3) Google Chat" or a known Google label followed by the count, e.g. "Chat (3) - …".
+    private static let chatPatterns = [
         #"^\s*\(([0-9]{1,5})\)"#,
-        #"^\s*(?:Google Chat|Chat|Bate-papo|Inbox|Caixa de entrada|Entrada)\s*\(([0-9]{1,5})\)(?:\s|$)"#
+        #"^\s*(?:Google Chat|Chat|Bate-papo)\s*\(([0-9]{1,5})\)(?:\s|$)"#
+    ]
+    // Gmail message titles start with the subject, so require the full list-view shape
+    // "Inbox (3) - user@example.com - Gmail".
+    private static let gmailPatterns = [
+        #"^\s*(?:Inbox|Caixa de entrada|Entrada|Chat|Bate-papo)\s*\(([0-9]{1,5})\) - [^\s@]+@[^\s@]+ - Gmail(?:\s|$)"#
     ]
 
-    public static func fromTitle(_ title: String) -> Int? {
-        for pattern in patterns {
+    public static func fromTitle(_ title: String, gmail: Bool = false) -> Int? {
+        for pattern in gmail ? gmailPatterns : chatPatterns {
             if let range = title.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
                 return Int(title[range].filter(\.isASCII).filter(\.isNumber))
             }

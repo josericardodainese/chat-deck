@@ -283,7 +283,8 @@ final class BrowserModel: ObservableObject {
                 if Panel.supportsUnreadCount(panel.url), accessibility {
                     // Read only window titles, never address bar, DOM or chat contents.
                     let titles = WindowAccess.windows(app).compactMap(WindowAccess.title)
-                    if let count = titles.compactMap(UnreadCount.fromTitle).max() { counts[panel.id] = count }
+                    let gmail = panel.url.host?.lowercased() == "mail.google.com"
+                    if let count = titles.compactMap({ UnreadCount.fromTitle($0, gmail: gmail) }).max() { counts[panel.id] = count }
                 }
             }
         }
