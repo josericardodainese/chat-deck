@@ -333,6 +333,9 @@ final class BrowserModel: ObservableObject {
                                     kSecAttrSynchronizable as String: false]
         let status = SecItemDelete(query as CFDictionary)
         var failed = status != errSecSuccess && status != errSecItemNotFound
+        // WebKit's static store APIs crash if WebKit was never initialized on the main thread;
+        // creating any WebKit object here does that without touching disk.
+        _ = WKWebsiteDataStore.nonPersistent()
         for id in await WKWebsiteDataStore.allDataStoreIdentifiers {
             do { try await WKWebsiteDataStore.remove(forIdentifier: id) }
             catch { failed = true }
