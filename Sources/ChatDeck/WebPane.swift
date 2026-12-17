@@ -11,7 +11,10 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     @Published private(set) var loading = false
     @Published private(set) var error: String?
     @Published private(set) var currentURL: URL?
-    let webView: WKWebView
+    @Published private(set) var webView: WKWebView?
+    @Published private(set) var googleLoginBlocked = false
+    private var networkRulesReady = false
+    private var installingRules = false
     var onChange: (() -> Void)?
     var onUnread: (() -> Void)?
     private var observations: [NSKeyValueObservation] = []
@@ -28,7 +31,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: panel.id)
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        self.webView = webView
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -41,7 +45,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
             webView.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor in
                     guard let self else { return }
-                    self.loading = self.webView.isLoading
+                    self.loading = self.webView?.isLoading ?? false
                 }
             },
             webView.observe(\.title, options: [.new]) { [weak self] _, _ in
@@ -51,15 +55,66 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.captureUnread() }
         }
-        navigate(panel.url)
+        installNetworkRules()
+    }
+
+    private func installNetworkRules() {
+        guard active, !networkRulesReady, !installingRules else { return }
+        guard let ruleStore = WKContentRuleListStore.default() else {
+            error = "Proteção HTTPS indisponível. Nenhuma página foi carregada."
+            return
+        }
+        installingRules = true
+        loading = true
+        // Defense in depth: ATS stays enabled; also reject plain HTTP resources
+        // from otherwise secure pages before allowing the first load.
+        let rules = #"[{"trigger":{"url-filter":"^http://"},"action":{"type":"block"}}]"#
+        ruleStore.compileContentRuleList(
+            forIdentifier: "ChatDeck.HTTPSOnly.v1", encodedContentRuleList: rules
+        ) { [weak self] rule, _ in
+            Task { @MainActor in
+                guard let self, self.active, let view = self.webView else { return }
+                self.installingRules = false
+                self.loading = false
+                guard let rule else {
+                    self.error = "Não foi possível ativar a proteção HTTPS. Nenhuma página foi carregada."
+                    return
+                }
+                view.configuration.userContentController.add(rule)
+                self.networkRulesReady = true
+                self.navigate(self.panel.url)
+            }
+        }
     }
 
     func navigate(_ url: URL) {
-        guard Panel.isWebURL(url) else { return }
+        guard active, Panel.isWebURL(url) else {
+            error = "Somente endereços HTTPS são permitidos."
+            return
+        }
+        guard !Panel.isGoogleLogin(url) else {
+            showGoogleLoginBlock()
+            return
+        }
         error = nil
+        googleLoginBlocked = false
         panel.url = url
         onChange?()
-        webView.load(URLRequest(url: url))
+        guard networkRulesReady else { return }
+        webView?.load(URLRequest(url: url))
+    }
+
+    private func showGoogleLoginBlock() {
+        googleLoginBlocked = true
+        error = nil
+        loading = false
+        setUnread(0)
+    }
+
+    func openExternal() {
+        let destination = googleLoginBlocked ? URL(string: "https://chat.google.com/")! : (currentURL ?? panel.url)
+        guard Panel.isWebURL(destination) else { return }
+        NSWorkspace.shared.open(destination)
     }
 
     func rename(_ name: String) {
@@ -69,20 +124,22 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     func zoom(_ amount: Double) {
         panel.zoom = min(1.5, max(0.5, (amount * 100).rounded() / 100))
-        webView.pageZoom = CGFloat(panel.zoom)
+        webView?.pageZoom = CGFloat(panel.zoom)
         onChange?()
     }
 
     func reload() {
         error = nil
-        if webView.url == nil { navigate(panel.url) } else { webView.reload() }
+        if !networkRulesReady { installNetworkRules(); return }
+        if googleLoginBlocked || webView?.url == nil { navigate(panel.url) } else { webView?.reload() }
     }
 
     private func captureURL() {
-        guard active, let url = webView.url, Panel.isWebURL(url) else { return }
+        guard active, let url = webView?.url, Panel.isWebURL(url) else { return }
+        guard !Panel.isGoogleLogin(url) else { return }
         currentURL = url
         // Login redirects can contain temporary tokens. Restore the actual destination instead.
-        guard !Panel.isGoogleLogin(url), panel.url != url else { return }
+        guard panel.url != url else { return }
         panel.url = url
         onChange?()
     }
@@ -94,7 +151,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     private func captureUnread() {
-        guard active, !checking, !webView.isLoading else { return }
+        guard active, !checking, !googleLoginBlocked, let webView, !webView.isLoading else { return }
         let titleCount = UnreadCount.fromTitle(webView.title ?? "")
         if let titleCount { setUnread(titleCount); return }
         guard webView.url?.host?.lowercased() == "chat.google.com" else {
@@ -120,7 +177,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
             Task { @MainActor in
                 guard let self else { return }
                 self.checking = false
-                guard self.active, self.pollGeneration == generation else { return }
+                guard self.active, !self.googleLoginBlocked, self.pollGeneration == generation else { return }
                 self.setUnread((result as? NSNumber)?.intValue ?? 0)
             }
         }
@@ -131,14 +188,19 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         timer?.invalidate()
         timer = nil
         observations.removeAll()
-        webView.stopLoading()
-        webView.navigationDelegate = nil
-        webView.uiDelegate = nil
+        if let view = webView {
+            view.stopLoading()
+            view.navigationDelegate = nil
+            view.uiDelegate = nil
+            // Stop executing the existing page before the profile is removed.
+            view.loadHTMLString("", baseURL: nil)
+        }
+        webView = nil
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         pollGeneration += 1
-        error = nil
+        if !googleLoginBlocked { error = nil }
         setUnread(0)
     }
 
@@ -156,7 +218,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     private func showError(_ failure: Error) {
-        guard (failure as NSError).code != NSURLErrorCancelled else { return }
+        guard active, !googleLoginBlocked, (failure as NSError).code != NSURLErrorCancelled else { return }
         error = failure.localizedDescription
     }
 
@@ -166,19 +228,37 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if url.scheme == "about" || Panel.isWebURL(url) { decisionHandler(.allow) }
-        else {
-            // Do not automatically launch arbitrary custom protocols from a page.
+        guard active, networkRulesReady, let url = action.request.url else { decisionHandler(.cancel); return }
+        if Panel.isGoogleLogin(url) {
+            if action.targetFrame?.isMainFrame != false { showGoogleLoginBlock() }
+            decisionHandler(.cancel)
+        } else if url.absoluteString == "about:blank" || Panel.isWebURL(url) {
+            decisionHandler(.allow)
+        } else {
+            if action.targetFrame?.isMainFrame != false { error = "Navegação bloqueada: somente HTTPS é permitido." }
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard active, let url = response.response.url else { decisionHandler(.cancel); return }
+        if Panel.isGoogleLogin(url) {
+            if response.isForMainFrame { showGoogleLoginBlock() }
+            decisionHandler(.cancel)
+        } else if url.absoluteString == "about:blank" || Panel.isWebURL(url) {
+            decisionHandler(.allow)
+        } else {
+            if response.isForMainFrame { error = "Redirecionamento inseguro bloqueado." }
             decisionHandler(.cancel)
         }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url, Panel.isWebURL(url) {
+        if active, networkRulesReady, action.targetFrame == nil, let url = action.request.url, Panel.isWebURL(url) {
+            if Panel.isGoogleLogin(url) { showGoogleLoginBlock(); return nil }
             if let host = url.host?.lowercased(), host == "google.com" || host.hasSuffix(".google.com") {
                 webView.load(action.request)
-            } else {
+            } else if action.navigationType == .linkActivated {
                 NSWorkspace.shared.open(url)
             }
         }

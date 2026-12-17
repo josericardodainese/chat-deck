@@ -24,12 +24,12 @@ public struct Panel: Codable, Identifiable, Equatable {
     }
 
     public static func isWebURL(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
+        url.scheme?.lowercased() == "https" &&
             !(url.host ?? "").isEmpty && url.user == nil && url.password == nil
     }
 
     public static func isGoogleLogin(_ url: URL) -> Bool {
-        url.host?.lowercased() == "accounts.google.com"
+        url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == "accounts.google.com"
     }
 }
 
@@ -77,7 +77,7 @@ public struct DeckStorage {
            let panels = try? JSONDecoder().decode([Panel].self, from: data),
            !panels.isEmpty {
             var seen = Set<UUID>()
-            let valid = panels.filter { seen.insert($0.id).inserted && Panel.isWebURL($0.url) }
+            let valid = panels.filter { seen.insert($0.id).inserted && Panel.isWebURL($0.url) && !Panel.isGoogleLogin($0.url) }
             if !valid.isEmpty { return valid }
         }
         return [Panel(name: "Chat 1")]

@@ -5,11 +5,16 @@ final class DeckTests: XCTestCase {
     func testAddressValidation() {
         XCTAssertEqual(Panel.address("chat.google.com")?.absoluteString, "https://chat.google.com")
         XCTAssertNotNil(Panel.address("https://chat.google.com/u/2/"))
+        XCTAssertNil(Panel.address("http://chat.google.com/"))
+        XCTAssertNil(Panel.address("HTTP://example.com/"))
+        XCTAssertFalse(Panel.isWebURL(URL(string: "http://example.com")!))
+        XCTAssertTrue(Panel.isWebURL(URL(string: "https://example.com")!))
         XCTAssertNil(Panel.address("file:///tmp/private"))
         XCTAssertNil(Panel.address("javascript:alert(1)"))
         XCTAssertNil(Panel.address("https://user:secret@example.com"))
         XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com/")!))
         XCTAssertFalse(Panel.isGoogleLogin(URL(string: "https://accounts.google.com.example.com")!))
+        XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com./")!))
     }
 
     func testPersistence() {
@@ -23,6 +28,10 @@ final class DeckTests: XCTestCase {
         XCTAssertNotEqual(a.id, b.id)
         store.save([a, b])
         XCTAssertEqual(store.load(), [a, b])
+        let insecure = Panel(name: "HTTP", url: URL(string: "http://example.com")!)
+        let login = Panel(name: "OAuth", url: URL(string: "https://accounts.google.com/")!)
+        store.save([a, insecure, login])
+        XCTAssertEqual(store.load(), [a])
     }
 
     func testLayoutAndResize() {

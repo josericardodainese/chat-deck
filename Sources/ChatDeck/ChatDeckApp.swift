@@ -39,7 +39,7 @@ struct DeckView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(Array(deck.panes.enumerated()), id: \.element.id) { index, pane in
-                        PaneView(pane: pane, canClose: deck.panes.count > 1, close: { deck.remove(pane) })
+                        PaneView(pane: pane, close: { deck.remove(pane) })
                             .frame(width: CGFloat(widths[index]))
                             .frame(maxHeight: .infinity)
                         if index < deck.panes.count - 1 {
@@ -64,6 +64,15 @@ struct DeckView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let warning = deck.cleanupWarning {
+                HStack {
+                    Label(warning, systemImage: "exclamationmark.triangle").font(.caption)
+                    Spacer()
+                    Button("Tentar novamente") { deck.retryCleanup() }
+                }.padding(8).background(.quaternary)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Text("\(deck.panes.count) \(deck.panes.count == 1 ? "painel" : "painéis")")
@@ -82,7 +91,6 @@ struct DeckView: View {
 @MainActor
 struct PaneView: View {
     @ObservedObject var pane: WebPane
-    let canClose: Bool
     let close: () -> Void
     @State private var editing = false
     @State private var address = ""
@@ -109,7 +117,7 @@ struct PaneView: View {
                 }
                 Spacer(minLength: 2)
                 if pane.loading { ProgressView().controlSize(.mini) }
-                Button { pane.webView.goBack() } label: { Image(systemName: "chevron.left") }
+                Button { pane.webView?.goBack() } label: { Image(systemName: "chevron.left") }
                     .help("Voltar")
                     .accessibilityLabel("Voltar")
                 Button { pane.reload() } label: { Image(systemName: "arrow.clockwise") }
@@ -117,16 +125,14 @@ struct PaneView: View {
                     .accessibilityLabel("Recarregar")
                 Menu {
                     Button("Nome e endereço…") { beginEdit() }
-                    Button("Abrir no navegador") { NSWorkspace.shared.open(pane.currentURL ?? pane.panel.url) }
+                    Button("Abrir no navegador") { pane.openExternal() }
                     Divider()
                     Button("Diminuir zoom") { pane.zoom(pane.panel.zoom - 0.1) }
                     Button("Aumentar zoom") { pane.zoom(pane.panel.zoom + 0.1) }
                     Button("Compacto (85%)") { pane.zoom(0.85) }
                     Button("Tamanho normal (100%)") { pane.zoom(1) }
-                    if canClose {
-                        Divider()
-                        Button("Fechar painel", role: .destructive) { confirmingClose = true }
-                    }
+                    Divider()
+                    Button("Fechar painel e limpar sessão", role: .destructive) { confirmingClose = true }
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -139,8 +145,8 @@ struct PaneView: View {
 
             Button { beginEdit() } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "globe")
-                    Text(pane.currentURL?.host ?? pane.panel.url.host ?? "Endereço")
+                    Image(systemName: "lock.shield")
+                    Text(pane.panel.url.host ?? "Endereço")
                         .lineLimit(1)
                     Spacer()
                     Text("\(Int((pane.panel.zoom * 100).rounded()))%")
@@ -169,19 +175,21 @@ struct PaneView: View {
                 .padding(12)
                 Divider()
             }
-            if let current = pane.currentURL, Panel.isGoogleLogin(current) {
-                HStack {
-                    Text("Se o Google bloquear o login incorporado, use o navegador. A sessão não é transferida automaticamente.")
-                        .font(.caption)
-                    Button("Navegador") { NSWorkspace.shared.open(pane.panel.url) }
-                        .controlSize(.small)
+            if pane.googleLoginBlocked {
+                VStack(spacing: 12) {
+                    Image(systemName: "lock.shield").font(.system(size: 32)).foregroundStyle(.secondary)
+                    Text("Login do Google no navegador").font(.headline)
+                    Text("O ChatDeck não recebe sua senha do Google. A autenticação incorporada está bloqueada por segurança. A sessão do navegador não é transferida para o painel.")
+                        .font(.callout).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    Button("Abrir Google Chat no navegador") { pane.openExternal() }
+                        .buttonStyle(.borderedProminent)
                 }
-                .padding(8)
-                .background(.quaternary)
-            }
-
-            WebSurface(webView: pane.webView)
+                .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let webView = pane.webView {
+                WebSurface(webView: webView)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $editing) {
@@ -189,7 +197,7 @@ struct PaneView: View {
                 Text("Editar painel").font(.title2.bold())
                 TextField("Nome", text: $name)
                 TextField("Endereço", text: $address)
-                if invalid { Text("Informe um endereço HTTP ou HTTPS válido.").foregroundStyle(.red).font(.caption) }
+                if invalid { Text("Informe um endereço HTTPS válido.").foregroundStyle(.red).font(.caption) }
                 HStack {
                     Spacer()
                     Button("Cancelar") { editing = false }.keyboardShortcut(.cancelAction)
@@ -208,7 +216,7 @@ struct PaneView: View {
             Button("Cancelar", role: .cancel) {}
             Button("Fechar", role: .destructive) { close() }
         } message: {
-            Text("O painel será removido do layout. Os dados locais da sessão não serão apagados.")
+            Text("O painel será removido e seu perfil WebKit local será excluído, incluindo cookies e dados de sites. Isso não encerra sessões no navegador externo.")
         }
     }
 

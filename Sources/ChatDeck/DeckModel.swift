@@ -6,11 +6,14 @@ import ChatDeckCore
 @MainActor
 final class DeckModel: ObservableObject {
     @Published private(set) var panes: [WebPane] = []
+    @Published private(set) var cleanupWarning: String?
     private let storage = DeckStorage()
+    private var cleanupTask: Task<Void, Never>?
 
     init() {
         panes = storage.load().map(makePane)
         save()
+        cleanUnusedProfiles()
     }
 
     private func makePane(_ panel: Panel) -> WebPane {
@@ -29,12 +32,42 @@ final class DeckModel: ObservableObject {
     }
 
     func remove(_ pane: WebPane) {
-        guard panes.count > 1 else { return }
+        guard panes.contains(where: { $0.id == pane.id }) else { return }
         pane.stop()
         panes.removeAll { $0.id == pane.id }
+        if panes.isEmpty { add() }
         save()
         updateBadge()
+        cleanUnusedProfiles()
     }
+
+    // Named WebKit profiles belong to this app. Delete profiles not present in the
+    // saved layout, including leftovers from older versions or interrupted deletion.
+    // Reconcile again after launch so a crash cannot permanently orphan a session.
+    private func cleanUnusedProfiles() {
+        cleanupTask?.cancel()
+        cleanupTask = Task { @MainActor [weak self] in
+            for attempt in 0..<5 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 500_000_000) }
+                guard !Task.isCancelled, let self else { return }
+                let existing = await WKWebsiteDataStore.allDataStoreIdentifiers
+                var failed = false
+                for id in existing {
+                    guard !Task.isCancelled else { return }
+                    guard !self.panes.contains(where: { $0.id == id }) else { continue }
+                    do { try await WKWebsiteDataStore.remove(forIdentifier: id) }
+                    catch { failed = true }
+                }
+                guard !Task.isCancelled else { return }
+                if !failed { self.cleanupWarning = nil; return }
+                if attempt == 4 {
+                    self.cleanupWarning = "Não foi possível excluir um perfil local. Tente novamente ou reinicie o ChatDeck."
+                }
+            }
+        }
+    }
+
+    func retryCleanup() { cleanUnusedProfiles() }
 
     func setWidths(_ widths: [Double], minimum: Double) {
         guard widths.count == panes.count else { return }
