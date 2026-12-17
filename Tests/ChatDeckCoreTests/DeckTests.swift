@@ -17,6 +17,18 @@ final class DeckTests: XCTestCase {
         XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com./")!))
     }
 
+    func testOAuthCallbackRequiresExactStateAndPath() {
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /oauth/callback?code=abc&state=secure HTTP/1.1", state: "secure"), .code("abc"))
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /oauth/callback?error=access_denied&state=secure HTTP/1.1", state: "secure"), .denied)
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /oauth/callback?code=abc&state=wrong HTTP/1.1", state: "secure"), .invalid)
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /oauth/callback?code=abc&state=secure&state=secure HTTP/1.1", state: "secure"), .invalid)
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /oauth/callback?code=abc&code=other&state=secure HTTP/1.1", state: "secure"), .invalid)
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "GET /wrong?code=abc&state=secure HTTP/1.1", state: "secure"), .invalid)
+        XCTAssertEqual(OAuthCallback.parse(requestLine: "POST /oauth/callback?code=abc&state=secure HTTP/1.1", state: "secure"), .invalid)
+        XCTAssertTrue(Panel.isGoogleChat(URL(string: "https://chat.google.com/")!))
+        XCTAssertFalse(Panel.isGoogleChat(URL(string: "https://chat.google.com.example.com/")!))
+    }
+
     func testPersistence() {
         let suite = "ChatDeckTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!

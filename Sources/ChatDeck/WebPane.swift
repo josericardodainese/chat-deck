@@ -6,6 +6,8 @@ import ChatDeckCore
 @MainActor
 final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate {
     let id: UUID
+    let chat: GoogleAccount
+    var isNativeChat: Bool { Panel.isGoogleChat(panel.url) }
     @Published var panel: Panel
     @Published private(set) var unread = 0
     @Published private(set) var loading = false
@@ -28,12 +30,17 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         sanitized.zoom = min(1.5, max(0.5, panel.zoom.isFinite ? panel.zoom : 0.85))
         self.panel = sanitized
         id = panel.id
+        chat = GoogleAccount(id: panel.id)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: panel.id)
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         let webView = WKWebView(frame: .zero, configuration: configuration)
         self.webView = webView
         super.init()
+        chat.onUnread = { [weak self] count in
+            guard let self, self.isNativeChat else { return }
+            self.setUnread(count)
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.pageZoom = CGFloat(sanitized.zoom)
@@ -55,7 +62,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.captureUnread() }
         }
-        installNetworkRules()
+        if !isNativeChat { installNetworkRules() }
     }
 
     private func installNetworkRules() {
@@ -98,9 +105,18 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         }
         error = nil
         googleLoginBlocked = false
+        let wasNative = isNativeChat
+        if wasNative && !Panel.isGoogleChat(url) { chat.pause() }
         panel.url = url
         onChange?()
-        guard networkRulesReady else { return }
+        if isNativeChat {
+            webView?.stopLoading()
+            currentURL = nil
+            if !wasNative { setUnread(0) }
+            return
+        }
+        if wasNative { setUnread(0) }
+        guard networkRulesReady else { installNetworkRules(); return }
         webView?.load(URLRequest(url: url))
     }
 
@@ -112,7 +128,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     func openExternal() {
-        let destination = googleLoginBlocked ? URL(string: "https://chat.google.com/")! : (currentURL ?? panel.url)
+        let destination = (isNativeChat || googleLoginBlocked) ? URL(string: "https://chat.google.com/")! : (currentURL ?? panel.url)
         guard Panel.isWebURL(destination) else { return }
         NSWorkspace.shared.open(destination)
     }
@@ -128,14 +144,19 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         onChange?()
     }
 
+    func goBack() {
+        if isNativeChat { chat.back() } else { webView?.goBack() }
+    }
+
     func reload() {
+        if isNativeChat { Task { await chat.refreshAll() }; return }
         error = nil
         if !networkRulesReady { installNetworkRules(); return }
         if googleLoginBlocked || webView?.url == nil { navigate(panel.url) } else { webView?.reload() }
     }
 
     private func captureURL() {
-        guard active, let url = webView?.url, Panel.isWebURL(url) else { return }
+        guard active, !isNativeChat, let url = webView?.url, Panel.isWebURL(url) else { return }
         guard !Panel.isGoogleLogin(url) else { return }
         currentURL = url
         // Login redirects can contain temporary tokens. Restore the actual destination instead.
@@ -151,7 +172,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     private func captureUnread() {
-        guard active, !checking, !googleLoginBlocked, let webView, !webView.isLoading else { return }
+        guard active, !isNativeChat, !checking, !googleLoginBlocked, let webView, !webView.isLoading else { return }
         let titleCount = UnreadCount.fromTitle(webView.title ?? "")
         if let titleCount { setUnread(titleCount); return }
         guard webView.url?.host?.lowercased() == "chat.google.com" else {
@@ -185,6 +206,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
 
     func stop() {
         active = false
+        chat.close()
         timer?.invalidate()
         timer = nil
         observations.removeAll()
@@ -228,7 +250,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard active, networkRulesReady, let url = action.request.url else { decisionHandler(.cancel); return }
+        guard active, !isNativeChat, networkRulesReady, let url = action.request.url else { decisionHandler(.cancel); return }
         if Panel.isGoogleLogin(url) {
             if action.targetFrame?.isMainFrame != false { showGoogleLoginBlock() }
             decisionHandler(.cancel)
@@ -241,7 +263,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard active, let url = response.response.url else { decisionHandler(.cancel); return }
+        guard active, !isNativeChat, let url = response.response.url else { decisionHandler(.cancel); return }
         if Panel.isGoogleLogin(url) {
             if response.isForMainFrame { showGoogleLoginBlock() }
             decisionHandler(.cancel)
@@ -254,7 +276,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if active, networkRulesReady, action.targetFrame == nil, let url = action.request.url, Panel.isWebURL(url) {
+        if active, !isNativeChat, networkRulesReady, action.targetFrame == nil, let url = action.request.url, Panel.isWebURL(url) {
             if Panel.isGoogleLogin(url) { showGoogleLoginBlock(); return nil }
             if let host = url.host?.lowercased(), host == "google.com" || host.hasSuffix(".google.com") {
                 webView.load(action.request)

@@ -117,7 +117,7 @@ struct PaneView: View {
                 }
                 Spacer(minLength: 2)
                 if pane.loading { ProgressView().controlSize(.mini) }
-                Button { pane.webView?.goBack() } label: { Image(systemName: "chevron.left") }
+                Button { pane.goBack() } label: { Image(systemName: "chevron.left") }
                     .help("Voltar")
                     .accessibilityLabel("Voltar")
                 Button { pane.reload() } label: { Image(systemName: "arrow.clockwise") }
@@ -175,7 +175,9 @@ struct PaneView: View {
                 .padding(12)
                 Divider()
             }
-            if pane.googleLoginBlocked {
+            if pane.isNativeChat {
+                GoogleAccountView(account: pane.chat)
+            } else if pane.googleLoginBlocked {
                 VStack(spacing: 12) {
                     Image(systemName: "lock.shield").font(.system(size: 32)).foregroundStyle(.secondary)
                     Text("Login do Google no navegador").font(.headline)
@@ -216,7 +218,7 @@ struct PaneView: View {
             Button("Cancelar", role: .cancel) {}
             Button("Fechar", role: .destructive) { close() }
         } message: {
-            Text("O painel será removido e seu perfil WebKit local será excluído, incluindo cookies e dados de sites. Isso não encerra sessões no navegador externo.")
+            Text("O painel será removido, e seu perfil WebKit e tokens do Keychain serão excluídos. Isso não encerra sessões no navegador externo.")
         }
     }
 

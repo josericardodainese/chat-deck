@@ -28,6 +28,10 @@ public struct Panel: Codable, Identifiable, Equatable {
             !(url.host ?? "").isEmpty && url.user == nil && url.password == nil
     }
 
+    public static func isGoogleChat(_ url: URL) -> Bool {
+        isWebURL(url) && url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == "chat.google.com"
+    }
+
     public static func isGoogleLogin(_ url: URL) -> Bool {
         url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == "accounts.google.com"
     }
@@ -85,5 +89,22 @@ public struct DeckStorage {
 
     public func save(_ panels: [Panel]) {
         if let data = try? JSONEncoder().encode(panels) { defaults.set(data, forKey: key) }
+    }
+}
+
+public enum OAuthCallback: Equatable {
+    case code(String), denied, invalid
+    public static func parse(requestLine: String, state: String) -> OAuthCallback {
+        let parts = requestLine.split(separator: " ")
+        guard !state.isEmpty, parts.count == 3, parts[0] == "GET",
+              parts[1].hasPrefix("/oauth/callback?"),
+              let url = URLComponents(string: "http://127.0.0.1" + String(parts[1])),
+              url.path == "/oauth/callback", let items = url.queryItems,
+              items.filter({ $0.name == "state" }).count == 1,
+              items.first(where: { $0.name == "state" })?.value == state else { return .invalid }
+        if items.contains(where: { $0.name == "error" }) { return .denied }
+        guard items.filter({ $0.name == "code" }).count == 1,
+              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else { return .invalid }
+        return .code(code)
     }
 }

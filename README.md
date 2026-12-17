@@ -2,11 +2,25 @@
 
 Uma janela nativa do macOS para organizar mensageiros web lado a lado. SwiftUI + WebKit, sem Electron ou dependências externas.
 
-## Estado atual — segurança e Google Chat
+## Google Chat nativo (0.3 — implementação inicial)
 
-A partir da versão 0.2, a navegação para accounts.google.com é bloqueada dentro do aplicativo. O login é aberto no navegador externo **somente por ação do usuário**. Nenhuma senha do Google deve ser digitada no ChatDeck. O Google proíbe autorização OAuth em agentes incorporados. O login externo **não** transfere cookies para o WebKit e não autentica o painel. Portanto, o uso de três contas Google Chat ainda não está disponível para novas sessões; uma futura integração precisa da API oficial do Google Chat com OAuth de desktop no navegador, consentimento e permissões do Workspace quando aplicável.
+Cada painel de Google Chat usa a API oficial com sua própria autorização OAuth. A tela de senha e consentimento abre apenas no navegador padrão. O callback OAuth usa HTTP exclusivamente no loopback 127.0.0.1 em porta temporária, conforme o fluxo desktop do Google; as APIs externas usam HTTPS. PKCE S256, state aleatório, timeout, validação do caminho e bloqueio de redirecionamentos das chamadas com token. Os tokens e o cliente OAuth ficam no Keychain local; não são escritos no UserDefaults, repositório ou logs. Nenhum token é compartilhado com uma WebView. Os demais sites continuam em WebKit com HTTPS.
 
-Não se utiliza falsificação do user-agent, importação de cookies, OAuth dentro do WebKit ou exceções de TLS. [Política OAuth do Google](https://developers.google.com/identity/protocols/oauth2/policies#use-secure-browsers).
+### Configurar um projeto OAuth (uma vez, na sua conta Google Cloud)
+
+1. Crie ou selecione um projeto no [Google Cloud Console](https://console.cloud.google.com/).
+2. Ative a [Google Chat API](https://console.cloud.google.com/apis/library/chat.googleapis.com) e configure a aplicação Chat nas configurações da API (nome, ícone e descrição). A documentação de autenticação exige conta Google Workspace Business ou Enterprise com acesso ao Chat; contas pessoais não estão validadas.
+3. Configure a tela de consentimento OAuth, público e usuários de teste. Para contas de organizações diferentes, a política de cada Workspace pode exigir aprovação do administrador. O escopo chat.messages.readonly é restrito; distribuição pública pode exigir verificação e auditoria do Google. Em modo de teste externo, tokens de atualização podem expirar após sete dias.
+4. Crie uma credencial OAuth tipo **Desktop app / Aplicativo para computador** em [Credenciais](https://console.cloud.google.com/apis/credentials). Baixe o JSON do cliente instalado. Não compartilhe o JSON nem commite no GitHub.
+5. No ChatDeck compilado localmente, importe o JSON e clique em **Conectar conta Google**. Escolha uma conta no navegador. Adicione painéis e repita para as demais contas. O mesmo cliente OAuth é armazenado localmente e pode ser usado por painéis novos.
+
+Escopos solicitados: openid/email (identificar a conta), chat.spaces.readonly (listar), chat.messages.readonly (ler), chat.messages.create (enviar texto), chat.users.readstate (consultar/marcar leitura). Não solicita acesso ao Gmail, Drive ou senha.
+
+### Limitações desta primeira integração
+
+Lista espaços existentes, lê as 50 mensagens recentes da conversa selecionada, envia texto e permite marcar mensagens carregadas como lidas. A API pode omitir nomes de DMs/remetentes; nesses casos o painel mostra um identificador. Threads, anexos, busca, criação de novas conversas e histórico completo ainda não estão implementados. A cada 30 segundos atualiza conversas, mensagens abertas e estado de leitura de até 30 conversas recentes; o badge soma conversas com atividade posterior à leitura (não mensagens individuais, não é push e pode divergir do Google Chat). Quando a consulta é incompleta, a interface sinaliza contagem parcial. Desconectar/fechar remove tokens locais; não revoga a autorização no Google nem a sessão externa. Se a exclusão falhar, a interface sinaliza e tenta novamente na próxima ativação ou início. Para revogar concessões, use a página de segurança da própria conta Google.
+
+[OAuth desktop](https://developers.google.com/identity/protocols/oauth2/native-app) · [Escopos da API](https://developers.google.com/workspace/chat/authenticate-authorize) · [Política OAuth](https://developers.google.com/identity/protocols/oauth2/policies#use-secure-browsers).
 
 ## Compilar no próprio Mac
 
@@ -42,7 +56,7 @@ Com uma identidade válida Developer ID Application da sua própria conta Apple 
 
 ## Validação no Mac
 1. Confirme que HTTP digitado e redirecionamentos para HTTP são rejeitados.
-2. Abra Google Chat e confirme que a tela de autenticação incorporada não aparece; o botão deve abrir o navegador padrão.
+2. Abra um painel Google Chat, importe seu cliente desktop e confirme que a autorização abre somente no navegador padrão.
 3. Teste sessões com um site HTTPS de teste, sem credenciais sensíveis. Confirme que os perfis não interferem.
 4. Feche um painel, reabra um novo e confirme que a sessão antiga não reaparece. Confirme a ausência de aviso de erro na limpeza; repita após reiniciar.
-5. Verifique persistência de layout e zoom. O suporte de Google Chat autenticado e a contagem real aguardam a integração oficial.
+5. Verifique persistência de layout, conecte três contas de teste autorizadas, valide leitura, envio de texto, contagem aproximada no Dock e logout. Não use contas corporativas sem aprovação. A integração real depende da configuração OAuth e ainda precisa ser testada.

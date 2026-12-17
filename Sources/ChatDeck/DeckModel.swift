@@ -52,6 +52,8 @@ final class DeckModel: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 let existing = await WKWebsiteDataStore.allDataStoreIdentifiers
                 var failed = false
+                do { try ChatKeychain.purgeOrphans(keep: Set(self.panes.map(\.id))) }
+                catch { failed = true }
                 for id in existing {
                     guard !Task.isCancelled else { return }
                     guard !self.panes.contains(where: { $0.id == id }) else { continue }
@@ -61,7 +63,7 @@ final class DeckModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 if !failed { self.cleanupWarning = nil; return }
                 if attempt == 4 {
-                    self.cleanupWarning = "Não foi possível excluir um perfil local. Tente novamente ou reinicie o ChatDeck."
+                    self.cleanupWarning = "Não foi possível excluir um perfil local ou token do Keychain. Tente novamente ou reinicie o ChatDeck."
                 }
             }
         }
