@@ -49,7 +49,10 @@ private enum Chrome {
         config.createsNewApplicationInstance = true
         config.allowsRunningApplicationSubstitution = false
         config.addsToRecentItems = false
-        config.arguments = ["--user-data-dir=" + directory.path, "--new-window", url.absoluteString]
+        // App mode: a window without address bar or tabs. Skipping the first-run
+        // screens only avoids the "sign in to Chrome" welcome; nothing is disabled.
+        config.arguments = ["--user-data-dir=" + directory.path, "--no-first-run", "--no-default-browser-check",
+                            "--app=" + url.absoluteString]
         return try await NSWorkspace.shared.openApplication(at: chrome, configuration: config)
     }
 }
@@ -216,7 +219,10 @@ final class BrowserModel: ObservableObject {
         guard !busy.contains(panel.id), !pending.contains(panel.id), panels.contains(where: { $0.id == panel.id }) else { return }
         error = nil
         busy.insert(panel.id)
-        defer { busy.remove(panel.id); refresh() }
+        defer {
+            busy.remove(panel.id); refresh()
+            if !arranging, WindowAccess.allowed, error == nil { arrange() }
+        }
         do {
             let dir = try profiles.directory(panel.id)
             if let app = application(panel.id) {
@@ -233,7 +239,8 @@ final class BrowserModel: ObservableObject {
             save()
             // Chrome creates the singleton lock asynchronously.
             for _ in 0..<30 {
-                if application(panel.id) != nil { return }
+                // With Accessibility, also wait for the window so it can be arranged.
+                if let app = application(panel.id), !WindowAccess.allowed || !WindowAccess.windows(app).isEmpty { return }
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
             throw BrowserError.unknownProcess
