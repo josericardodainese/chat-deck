@@ -135,7 +135,7 @@ struct DeckView: View {
                             .frame(width: CGFloat(divider))
                             .overlay {
                                 Rectangle()
-                                    .fill(Color.white.opacity(0.09))
+                                    .fill(Color.clear)
                                     .frame(width: 1)
                             }
                             .contentShape(Rectangle())
@@ -559,11 +559,6 @@ struct PaneView: View {
             .padding(.horizontal, 11)
             .frame(height: 37)
             .background(ChromePalette.panel)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.07))
-                    .frame(height: 1)
-            }
 
             if let error = pane.error {
                 HStack(spacing: 8) {
@@ -587,10 +582,6 @@ struct PaneView: View {
         }
         .background(ChromePalette.panel.opacity(0.42))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.white.opacity(0.075), lineWidth: 1)
-        }
         .shadow(color: Color.black.opacity(0.24), radius: 8, x: 0, y: 2)
         .padding(3)
         .onHover { inside in

@@ -88,6 +88,8 @@ final class MiniRailController: NSObject, ObservableObject {
     private func makePanel(deck: DeckModel) {
         let view = MiniRailView(deck: deck, controller: self)
         let hosting = NSHostingView(rootView: view)
+        hosting.wantsLayer = true
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
         let panel = MiniRailPanel(
             contentRect: NSRect(origin: .zero, size: CGSize(width: 260, height: 56)),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -97,7 +99,7 @@ final class MiniRailController: NSObject, ObservableObject {
         panel.contentView = hosting
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -136,8 +138,8 @@ final class MiniRailController: NSObject, ObservableObject {
 
     private func contentSize() -> CGSize {
         guard let deck else { return CGSize(width: 116, height: 56) }
-        if collapsed { return CGSize(width: 118, height: 56) }
-        let width = min(430, 92 + Double(deck.panes.count) * 52)
+        if collapsed { return CGSize(width: 110, height: 56) }
+        let width = min(430, 71 + Double(deck.panes.count) * 50)
         return CGSize(width: width, height: 56)
     }
 }
@@ -151,21 +153,6 @@ struct MiniRailView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white.opacity(0.34))
-                .padding(.leading, 2)
-
-            Button { controller.toggleCollapsed() } label: {
-                Image(systemName: controller.collapsed ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .frame(width: 24, height: 30)
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-            .help(controller.collapsed ? "Expandir mini-barra" : "Minimizar mini-barra")
-
             if controller.collapsed {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
@@ -180,10 +167,6 @@ struct MiniRailView: View {
                 }
                 .frame(width: 42, height: 40)
             } else {
-                Rectangle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 1, height: 30)
-
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(deck.panes) { pane in
@@ -195,15 +178,36 @@ struct MiniRailView: View {
                     }
                     .padding(.horizontal, 1)
                 }
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: 1, height: 30)
             }
+
+            Button { controller.toggleCollapsed() } label: {
+                Image(systemName: controller.collapsed ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(width: 24, height: 30)
+                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .help(controller.collapsed ? "Expandir mini-barra" : "Minimizar mini-barra")
+
+            HStack(spacing: 2) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule()
+                        .fill(Color.white.opacity(0.34))
+                        .frame(width: 2, height: 14)
+                }
+            }
+            .frame(width: 10, height: 30)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Arrastar mini-barra")
         }
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ChromePalette.rail.opacity(0.94), in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(Color.white.opacity(0.13), lineWidth: 1)
-        }
+        .background(ChromePalette.rail.opacity(0.94), in: Capsule())
         .shadow(color: Color.black.opacity(0.34), radius: 14, x: 0, y: 5)
     }
 }
