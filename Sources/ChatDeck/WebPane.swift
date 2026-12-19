@@ -10,6 +10,7 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     @Published private(set) var loading = false
     @Published private(set) var error: String?
     @Published private(set) var currentURL: URL?
+    @Published private(set) var favicon: NSImage?
     @Published private(set) var canGoBack = false
     let webView: WKWebView
     var onChange: (() -> Void)?
@@ -17,6 +18,8 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
     private var observations: [NSKeyValueObservation] = []
     private var timer: Timer?
     private var checking = false
+    private var faviconURL: URL?
+    private var faviconCache: [URL: NSImage] = [:]
     private var pollGeneration = 0
     private var active = true
 
@@ -55,9 +58,17 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
             }
         ]
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.captureUnread() }
+            Task { @MainActor in
+                self?.captureUnread()
+            }
         }
         navigate(panel.url)
+    }
+
+    func setZen(_ enabled: Bool) {
+        panel.zen = enabled
+        onChange?()
+        applyZenMode()
     }
 
     private static var safariUserAgent: String {
@@ -85,6 +96,12 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
             panel.name = value
             onChange?()
         }
+    }
+
+    func setAppearance(icon: String, showName: Bool) {
+        panel.icon = icon
+        panel.showName = showName
+        onChange?()
     }
 
     func zoom(_ amount: Double) {
@@ -121,6 +138,54 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         guard active, count != unread else { return }
         unread = count
         onUnread?()
+    }
+
+
+    private func captureFavicon() {
+        guard active, !webView.isLoading else { return }
+        let script = #"""
+        (() => {
+          const icons = Array.from(document.querySelectorAll('link[rel~="icon" i],link[rel="shortcut icon" i],link[rel~="apple-touch-icon" i]'));
+          if (!icons.length) return null;
+          const score = (icon) => {
+            const sizes = (icon.getAttribute('sizes') || '').split(/\s+/);
+            let best = 0;
+            sizes.forEach((size) => {
+              const value = parseInt(size.split('x')[0], 10);
+              if (!Number.isNaN(value)) best = Math.max(best, value);
+            });
+            if (/apple-touch-icon/i.test(icon.getAttribute('rel') || '')) best += 1000;
+            return best;
+          };
+          icons.sort((a, b) => score(a) - score(b));
+          return icons[icons.length - 1].href;
+        })()
+        """#
+        webView.evaluateJavaScript(script) { result, _ in
+            Task { @MainActor in
+                guard self.active,
+                      let value = result as? String,
+                      let url = URL(string: value),
+                      Panel.isWebURL(url),
+                      url != self.faviconURL else { return }
+                self.faviconURL = url
+                if let cached = self.faviconCache[url] {
+                    self.favicon = cached
+                    return
+                }
+                Task {
+                    guard let (data, response) = try? await URLSession.shared.data(from: url),
+                          let http = response as? HTTPURLResponse,
+                          (200..<300).contains(http.statusCode),
+                          let image = NSImage(data: data) else { return }
+                    await MainActor.run {
+                        guard self.active, self.faviconURL == url else { return }
+                        self.faviconCache[url] = image
+                        self.favicon = image
+                    }
+                }
+            }
+        }
     }
 
     private func captureUnread() {
@@ -205,17 +270,28 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         }
     }
 
+
+
+    private func applyZenMode() {
+        webView.evaluateJavaScript(ZenSkin.script(enabled: panel.zen), completionHandler: nil)
+    }
+
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         pollGeneration += 1
         checking = false
         error = nil
         setUnread(0)
+        faviconURL = nil
+        favicon = nil
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         captureURL()
         captureUnread()
+        captureFavicon()
         canGoBack = webView.canGoBack
+        if panel.zen { applyZenMode() }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

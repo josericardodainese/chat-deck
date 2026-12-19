@@ -6,13 +6,35 @@ public struct Panel: Codable, Identifiable, Equatable {
     public var url: URL
     public var zoom: Double
     public var weight: Double
+    public var zen: Bool
+    public var icon: String
+    public var showName: Bool
 
-    public init(id: UUID = UUID(), name: String, url: URL = URL(string: "https://chat.google.com/")!, zoom: Double = 0.85, weight: Double = 1) {
+    public init(id: UUID = UUID(), name: String, url: URL = URL(string: "https://chat.google.com/")!, zoom: Double = 0.85, weight: Double = 1, zen: Bool = false, icon: String = "bubble.left.and.bubble.right", showName: Bool = true) {
         self.id = id
         self.name = name
         self.url = url
         self.zoom = zoom
         self.weight = weight
+        self.zen = zen
+        self.icon = icon
+        self.showName = showName
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, url, zoom, weight, zen, icon, showName
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        url = try container.decode(URL.self, forKey: .url)
+        zoom = try container.decodeIfPresent(Double.self, forKey: .zoom) ?? 0.85
+        weight = try container.decodeIfPresent(Double.self, forKey: .weight) ?? 1
+        zen = try container.decodeIfPresent(Bool.self, forKey: .zen) ?? false
+        icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "bubble.left.and.bubble.right"
+        showName = try container.decodeIfPresent(Bool.self, forKey: .showName) ?? true
     }
 
     public static func address(_ input: String) -> URL? {

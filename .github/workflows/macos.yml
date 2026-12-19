@@ -13,3 +13,11 @@ jobs:
       - run: swift test
       - run: bash scripts/build-app.sh
       - run: codesign --verify --strict --verbose=2 dist/ChatDeck.app
+      - name: Package app
+        run: ditto -c -k --sequesterRsrc --keepParent dist/ChatDeck.app dist/ChatDeck.zip
+      - name: Upload ChatDeck.app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatDeck-macos
+          path: dist/ChatDeck.zip
+          retention-days: 14
