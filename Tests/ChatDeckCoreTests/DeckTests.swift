@@ -15,15 +15,6 @@ final class DeckTests: XCTestCase {
         XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com/")!))
         XCTAssertFalse(Panel.isGoogleLogin(URL(string: "https://accounts.google.com.example.com")!))
         XCTAssertTrue(Panel.isGoogleLogin(URL(string: "https://accounts.google.com./")!))
-    }
-
-    func testProfileLockParsing() {
-        XCTAssertEqual(ProfileLock.pid("mac-mini-12345"), 12345)
-        XCTAssertNil(ProfileLock.pid("bad"))
-        XCTAssertNil(ProfileLock.pid("mac-0"))
-        XCTAssertNil(ProfileLock.pid("mac-no"))
-        XCTAssertNil(ProfileLock.pid("-123"))
-        XCTAssertNil(ProfileLock.pid("mac-2147483648"))
         XCTAssertTrue(Panel.isGoogleChat(URL(string: "https://chat.google.com/")!))
         XCTAssertFalse(Panel.isGoogleChat(URL(string: "https://chat.google.com.example.com/")!))
     }

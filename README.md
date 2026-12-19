@@ -1,25 +1,27 @@
-# ChatDeck 0.4
+# ChatDeck 0.5
 
-Gerenciador nativo de janelas do Google Chrome para organizar contas de trabalho lado a lado no macOS. Não é um navegador embutido e não é um cliente da API do Google Chat.
+Aplicativo nativo de macOS para organizar várias páginas web lado a lado em **uma única janela**, como painéis embutidos. Foi criado principalmente para Google Chat e Gmail, mas cada painel aceita um endereço HTTPS válido.
 
-## Segurança e funcionamento
+## Como funciona
 
-- Usa o Google Chrome estável já instalado no Mac, com verificação da assinatura Apple/Google (bundle com.google.Chrome, Team ID EQHXZ8M8AV).
-- Cada painel inicia uma instância Chrome com diretório de dados exclusivo, em modo app (`--app`): janela sem barra de endereço nem abas. Se a página sair do domínio inicial, o próprio Chrome mostra a origem no topo da janela. As proteções normais do Chrome permanecem ativas; `--no-first-run` só pula a tela de boas-vindas/login do Chrome. Não habilita depuração remota, não desabilita sandbox/TLS, não modifica políticas corporativas, não importa cookies, não captura senhas e não solicita OAuth.
-- Use os perfis **somente se o administrador da organização permitir**. Se a organização exigir uma instância/perfil previamente gerenciado, utilize o navegador aprovado em vez desta instância independente.
-- Endereços de lançamento são validados: somente HTTPS, sem usuário/senha na URL. O Chrome controla os redirecionamentos e as páginas visitadas posteriormente; o ChatDeck não intercepta navegação. Configure "Sempre usar conexões seguras" no Chrome conforme as políticas da empresa. Isso alerta sobre HTTP, não substitui uma política empresarial que impeça exceções.
-- Os perfis ficam em ~/Library/ChatDeck/BrowserProfiles/<UUID>. O diretório está fora de Application Support para manter o cache derivado junto do perfil conforme a documentação Chromium. O ChatDeck não lê cookies, históricos, armazenamento ou conteúdo das páginas. Chrome pode armazenar dados conforme suas próprias políticas e sincronização; não habilite sincronização desnecessária.
-- **Fechar e excluir perfil** remove o painel, encerra graciosamente apenas o processo Chrome cuja identidade (PID, data de início e lock de perfil) foi confirmada, espera o encerramento e exclui o diretório. Nunca força o encerramento de um processo desconhecido. Se o Chrome estiver usando o perfil, a limpeza fica pendente e é repetida quando possível. Não revoga sessão remota nem elimina dados sincronizados ou baixados fora do perfil.
-- Em uma atualização, remove os tokens OAuth e perfis WebKit do ChatDeck das versões antigas. A API Google Chat não é usada. Você não precisa criar projeto, OAuth, faturamento ou dar permissões à API. Se chegou a conceder acesso no Google, revogue-o na página da sua conta Google.
-- A acessibilidade macOS é opcional e serve somente para obter as janelas das instâncias verificadas, ler o título e ajustar posição/tamanho. Sem ela, as janelas continuam funcionando manualmente. O macOS concede acesso amplo de Acessibilidade; habilite somente após revisar o código.
-- O contador do Dock é experimental: soma números explícitos nos títulos das janelas de Google Chat (`chat.google.com`) e Gmail (`mail.google.com`) lançadas, quando existem. Formatos reconhecidos: no Chat, `(3) …` e `Chat (3) - …`; no Gmail, somente a lista `Inbox (3) - email - Gmail` / `Caixa de entrada (3) - email - Gmail` (títulos de mensagens abertas, que começam pelo assunto, são ignorados). Em painéis do Gmail o número é o que o Gmail mostra no título (e-mails da caixa de entrada). Requer a permissão de Acessibilidade. Não há leitura de mensagens, DOM, comunicação com a API ou extensão. Se o Google não expuser contagem no título, o badge poderá ficar vazio.
-- Cada janela Chrome é real, não um componente dentro de uma janela única. Com Acessibilidade, o ChatDeck encaixa as janelas lado a lado sempre que um painel é aberto. A URL de lançamento e o nome persistem, mas não coletamos automaticamente o endereço atual das páginas. O Chrome controla zoom, histórico e restauração de sessão.
+- Cada painel é um `WKWebView` independente embutido no ChatDeck. Não são janelas separadas do Chrome e não há barra de endereço, abas ou controles de navegação visíveis no painel.
+- Tecnicamente não é um `<iframe>` HTML. Google e outros sites normalmente bloqueiam incorporação por iframe com `X-Frame-Options`; por isso cada página é carregada diretamente em seu próprio componente WebKit.
+- Cada painel usa um armazenamento WebKit persistente e separado por UUID. Cookies e sessões de um painel não são compartilhados com os demais. O painel se identifica com o user agent completo do Safari/WebKit instalado, porque a identificação padrão incompleta do WKWebView é rejeitada pelo Google Chat.
+- Somente endereços HTTPS sem usuário/senha são aceitos. Navegação para protocolos personalizados ou HTTP é bloqueada.
+- O ChatDeck não usa a API do Google Chat, OAuth, extensões, proxy, depuração remota ou injeção de credenciais. A autenticação acontece na própria página exibida no painel.
+- O contador do Dock é experimental. No Gmail ele usa números explícitos expostos no título da página; no Google Chat ele lê apenas os nós numéricos de total de não lidas da barra lateral, porque o Chat não expõe mais esse total no título. O app não lê nomes de conversas, mensagens, cookies ou histórico.
+- As larguras dos painéis podem ser ajustadas arrastando as divisórias. Se não houver espaço suficiente, o conjunto rola horizontalmente.
+- **Remover janela e apagar sessão** remove o painel e solicita ao WebKit a exclusão do armazenamento local daquele painel. Isso não revoga sessões remotas nem apaga dados sincronizados na conta.
+
+## Limitações importantes
+
+- O motor embutido é WebKit/Safari, não Chrome. Extensões, perfis, sincronização e políticas específicas do Chrome não se aplicam.
+- O Google pode restringir login em navegadores embutidos para algumas contas ou organizações. Se isso ocorrer, será necessário usar um navegador aprovado pela organização; uma sessão criada no navegador externo não é transferida automaticamente para o painel.
+- Recursos dependentes de pop-ups, certificados cliente, hardware corporativo ou políticas de navegador gerenciado podem não funcionar como no Chrome.
 
 ## Compilar localmente
 
-Requisitos: macOS 14+, Xcode 15.2+ ou Command Line Tools e Google Chrome estável instalado.
-
-Não use os ZIPs antigos para autenticar. Inspecione o código e compile no seu Mac:
+Requisitos: macOS 14+, Xcode 15.2+ ou Command Line Tools.
 
 ```bash
 git clone https://github.com/josericardodainese/chat-deck.git
@@ -29,31 +31,30 @@ bash scripts/build-app.sh
 open dist/ChatDeck.app
 ```
 
-O clone baixa o código do seu repositório, os testes verificam o núcleo, o script compila e empacota o app e open abre o resultado. A CI compila e testa, mas não distribui executáveis não notarizados.
-
-Se você já clonou, atualize a branch antes de compilar. O build local usa assinatura ad hoc por padrão; isso **não é notarização**. Para distribuir com notarização, configure localmente sua identidade Developer ID Application e perfil notarytool no Keychain, indicando CHATDECK_SIGN_IDENTITY e CHATDECK_NOTARY_PROFILE ao script. Não compartilhe credenciais ou chaves.
+O build local usa assinatura ad hoc por padrão; isso **não é notarização**. Para distribuir com notarização, configure localmente sua identidade Developer ID Application e perfil notarytool no Keychain, indicando `CHATDECK_SIGN_IDENTITY` e `CHATDECK_NOTARY_PROFILE` ao script. Não compartilhe credenciais ou chaves.
 
 ## Como usar
 
-1. Abra o ChatDeck compilado localmente e clique em + para criar os painéis.
-2. Use o menu de cada painel para definir nome e URL HTTPS.
-3. Clique em Abrir todos; autentique-se nas janelas originais do Chrome como faria normalmente, respeitando políticas da empresa.
-4. Opcionalmente permita Acessibilidade e clique em Organizar janelas. O layout automático é horizontal. O Chrome gerencia zoom.
-5. Para remover um painel, escolha Fechar e excluir perfil; se a limpeza estiver pendente, encerre a instância correspondente e clique em Tentar limpar. Fechar apenas a janela Chrome não apaga o perfil.
+1. Abra o ChatDeck compilado localmente.
+2. Clique em **+** ou pressione `⌘T` para adicionar janelas/painéis.
+3. No menu `⋯` de cada painel, escolha **Nome e endereço…** e informe a URL HTTPS.
+4. Autentique-se dentro do próprio painel, se o provedor e sua organização permitirem login em WebKit embutido.
+5. Arraste as divisórias para ajustar a largura. Recarregar, voltar, zoom e abrir a página atual no navegador ficam no menu `⋯`, sem ocupar uma barra de navegação.
+6. Para remover um painel, use **Remover janela e apagar sessão** no menu `⋯`.
 
 ## Validação necessária no Mac
 
-- Testar Chrome instalado e assinatura verificada.
-- Validar três instâncias independentes e autenticação autorizada.
-- Testar endereços HTTP rejeitados, organização/limites de janela e restauração após reiniciar.
-- Confirmar exclusão de cada perfil e cache, incluindo cenário de processo ativo e interrupção da limpeza.
-- Validar título do Google Chat e contagem de notificações; não assumir precisão sem teste.
-- Verificar remoção de dados de versões antigas, com eventual aviso do Keychain.
+- Validar login real do Google em pelo menos duas sessões independentes.
+- Confirmar que os painéis permanecem dentro da janela principal e que nenhuma janela separada é aberta ao adicionar painéis.
+- Testar redimensionamento, rolagem horizontal com muitos painéis, zoom e restauração após reiniciar.
+- Confirmar exclusão dos dados locais ao remover um painel.
+- Validar o contador de não lidas a partir dos totais da interface do Google Chat e dos títulos do Gmail; não assumir precisão sem teste.
+- Testar chamadas, pop-ups e fluxos corporativos específicos antes de usar em produção.
 
 ## Referências oficiais
 
-- [Isolamento de perfis e cache Chromium](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)
-- [Segurança do Chrome e conexões HTTPS](https://support.google.com/chrome/answer/10468685?hl=pt-BR)
-- [Acessibilidade macOS](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
+- [WKWebView](https://developer.apple.com/documentation/webkit/wkwebview)
+- [WKWebsiteDataStore](https://developer.apple.com/documentation/webkit/wkwebsitedatastore)
+- [App Transport Security](https://developer.apple.com/documentation/security/preventing-insecure-network-connections)
 - [Apple: notarização](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 - [Swift Package Manager](https://www.swift.org/documentation/package-manager/)

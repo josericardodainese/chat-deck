@@ -114,13 +114,3 @@ public struct DeckStorage {
         if let data = try? JSONEncoder().encode(panels) { defaults.set(data, forKey: key) }
     }
 }
-
-public enum ProfileLock {
-    /// Chrome POSIX singleton lock targets are hostname-PID. Treat unknown
-    /// formats as unsafe; callers must never signal a process using this PID alone.
-    public static func pid(_ target: String) -> Int32? {
-        guard let separator = target.lastIndex(of: "-"), separator != target.startIndex,
-              let pid = Int32(target[target.index(after: separator)...]), pid > 1 else { return nil }
-        return pid
-    }
-}
