@@ -8,9 +8,10 @@ public struct Panel: Codable, Identifiable, Equatable {
     public var weight: Double
     public var zen: Bool
     public var icon: String
+    public var iconImage: Data?
     public var showName: Bool
 
-    public init(id: UUID = UUID(), name: String, url: URL = URL(string: "https://chat.google.com/")!, zoom: Double = 0.85, weight: Double = 1, zen: Bool = false, icon: String = "bubble.left.and.bubble.right", showName: Bool = true) {
+    public init(id: UUID = UUID(), name: String, url: URL = URL(string: "https://chat.google.com/")!, zoom: Double = 0.85, weight: Double = 1, zen: Bool = false, icon: String = "bubble.left.and.bubble.right", iconImage: Data? = nil, showName: Bool = true) {
         self.id = id
         self.name = name
         self.url = url
@@ -18,11 +19,12 @@ public struct Panel: Codable, Identifiable, Equatable {
         self.weight = weight
         self.zen = zen
         self.icon = icon
+        self.iconImage = iconImage
         self.showName = showName
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, url, zoom, weight, zen, icon, showName
+        case id, name, url, zoom, weight, zen, icon, iconImage, showName
     }
 
     public init(from decoder: Decoder) throws {
@@ -34,6 +36,7 @@ public struct Panel: Codable, Identifiable, Equatable {
         weight = try container.decodeIfPresent(Double.self, forKey: .weight) ?? 1
         zen = try container.decodeIfPresent(Bool.self, forKey: .zen) ?? false
         icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "bubble.left.and.bubble.right"
+        iconImage = try container.decodeIfPresent(Data.self, forKey: .iconImage)
         showName = try container.decodeIfPresent(Bool.self, forKey: .showName) ?? true
     }
 

@@ -98,10 +98,15 @@ final class WebPane: NSObject, ObservableObject, Identifiable, WKNavigationDeleg
         }
     }
 
-    func setAppearance(icon: String, showName: Bool) {
+    func setAppearance(icon: String, showName: Bool, iconImage: Data?) {
         panel.icon = icon
+        panel.iconImage = iconImage
         panel.showName = showName
         onChange?()
+    }
+
+    var customIconImage: NSImage? {
+        panel.iconImage.flatMap { NSImage(data: $0) }
     }
 
     func zoom(_ amount: Double) {

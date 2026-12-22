@@ -15,13 +15,19 @@ final class DeckModel: ObservableObject {
     @Published private(set) var layoutMode: DeckLayoutMode
     @Published private(set) var railExpandedWidth: Double
     @Published private(set) var railCollapsed: Bool
+    @Published private(set) var appTheme: AppTheme
+    @Published private(set) var menuBarEnabled: Bool
     private let storage = DeckStorage()
     private let defaults = UserDefaults.standard
     private let layoutModeKey = "chatdeck.layout.mode.v1"
     private let legacySingleColumnKey = "chatdeck.layout.singleColumn.v1"
     private let railWidthKey = "chatdeck.accountRail.width.v1"
     private let railCollapsedKey = "chatdeck.accountRail.collapsed.v1"
+    private let themeKey = "chatdeck.theme.v1"
+    private let menuBarEnabledKey = "chatdeck.menuBar.enabled.v1"
     private var keyMonitor: Any?
+    private weak var mainWindow: NSWindow?
+    private var menuBarController: MenuBarController?
     private var unreadSnapshot: [UUID: Int] = [:]
     private var miniRailController: MiniRailController?
 
@@ -36,6 +42,8 @@ final class DeckModel: ObservableObject {
         let storedRailWidth = defaults.double(forKey: railWidthKey)
         railExpandedWidth = storedRailWidth > 0 ? min(240, max(108, storedRailWidth)) : 178
         railCollapsed = defaults.bool(forKey: railCollapsedKey)
+        appTheme = defaults.string(forKey: themeKey).flatMap(AppTheme.init(rawValue:)) ?? .terra
+        menuBarEnabled = defaults.object(forKey: menuBarEnabledKey) == nil ? true : defaults.bool(forKey: menuBarEnabledKey)
         panes = storage.load().map(makePane)
         if panes.isEmpty { panes = [makePane(Panel(name: "Janela 1"))] }
         activePaneID = panes.first?.id
@@ -43,6 +51,7 @@ final class DeckModel: ObservableObject {
         updateBadge()
         cleanOrphanedStores()
         installKeyboardMonitor()
+        configureMenuBarController()
     }
 
     private func makePane(_ panel: Panel) -> WebPane {
@@ -111,8 +120,36 @@ final class DeckModel: ObservableObject {
     }
 
     func attachMainWindow(_ window: NSWindow) {
+        mainWindow = window
         if miniRailController == nil { miniRailController = MiniRailController(deck: self) }
         miniRailController?.attachMainWindow(window)
+    }
+
+    func presentMainWindow() {
+        if let mainWindow {
+            if mainWindow.isMiniaturized { mainWindow.deminiaturize(nil) }
+            mainWindow.makeKeyAndOrderFront(nil)
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    func setMenuBarEnabled(_ enabled: Bool) {
+        menuBarEnabled = enabled
+        defaults.set(enabled, forKey: menuBarEnabledKey)
+        configureMenuBarController()
+    }
+
+    private func configureMenuBarController() {
+        if menuBarEnabled {
+            if menuBarController == nil { menuBarController = MenuBarController(deck: self) }
+        } else {
+            menuBarController = nil
+        }
+    }
+
+    func setTheme(_ theme: AppTheme) {
+        appTheme = theme
+        defaults.set(theme.rawValue, forKey: themeKey)
     }
 
     func setLayoutMode(_ mode: DeckLayoutMode) {

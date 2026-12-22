@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import WebKit
+import UniformTypeIdentifiers
 import ChatDeckCore
 
 @main
@@ -11,7 +12,8 @@ struct ChatDeckApp: App {
     var body: some Scene {
         Window("ChatDeck", id: "main") {
             DeckView(deck: deck)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(deck.appTheme.preferredColorScheme)
+                .environment(\.chatDeckPalette, deck.appTheme.palette)
                 .frame(minWidth: 420, minHeight: 360)
         }
         .defaultSize(width: 1320, height: 820)
@@ -21,13 +23,51 @@ struct ChatDeckApp: App {
                 Button("Nova janela") { deck.add() }
                     .keyboardShortcut("t", modifiers: .command)
             }
+            CommandMenu("ChatDeck") {
+                Toggle("Ícones na barra do macOS", isOn: Binding(
+                    get: { deck.menuBarEnabled },
+                    set: { deck.setMenuBarEnabled($0) }
+                ))
+            }
         }
+    }
+}
+
+@MainActor
+struct DividerDragGrip: View {
+    @Environment(\.chatDeckPalette) private var palette
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5)
+            .fill(palette.controlStrong)
+            .frame(width: 16, height: 16)
+            .overlay {
+                VStack(spacing: 2) {
+                    HStack(spacing: 2) {
+                        gripDot
+                        gripDot
+                    }
+                    HStack(spacing: 2) {
+                        gripDot
+                        gripDot
+                    }
+                }
+            }
+            .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
+            .allowsHitTesting(false)
+    }
+
+    private var gripDot: some View {
+        Circle()
+            .fill(palette.secondaryText)
+            .frame(width: 2, height: 2)
     }
 }
 
 @MainActor
 struct DeckView: View {
     @ObservedObject var deck: DeckModel
+    @Environment(\.chatDeckPalette) private var palette
     @State private var dragWidths: [Double]?
     @State private var railDragWidth: Double?
     private let minimum: Double = 260
@@ -48,15 +88,13 @@ struct DeckView: View {
 
                 Rectangle()
                     .fill(Color.clear)
-                    .frame(width: 12)
+                    .frame(width: 8)
                     .overlay {
-                        Capsule()
-                            .fill(Color.white.opacity(0.18))
-                            .frame(width: 3, height: 38)
+                        DividerDragGrip()
                     }
                     .contentShape(Rectangle())
                     .onHover { inside in
-                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                        if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
                     }
                     .gesture(
                         DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -78,17 +116,38 @@ struct DeckView: View {
                     .frame(maxHeight: .infinity)
             }
         }
-        .background(ChromePalette.canvas)
+        .background(
+            LinearGradient(
+                colors: [palette.canvas, palette.canvasEnd],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .background(MainWindowAccessor { window in
             deck.attachMainWindow(window)
         })
-        .toolbarBackground(ChromePalette.canvas, for: .windowToolbar)
+        .toolbarBackground(palette.canvas, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Text("\(deck.panes.count) \(deck.panes.count == 1 ? "janela" : "janelas")")
                     .foregroundStyle(.secondary)
                     .font(.system(size: 15))
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ForEach(AppTheme.allCases) { theme in
+                        Button {
+                            deck.setTheme(theme)
+                        } label: {
+                            Label(theme.title, systemImage: deck.appTheme == theme ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "paintpalette")
+                }
+                .help("Tema da interface")
+                .accessibilityLabel("Tema da interface")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -195,23 +254,13 @@ struct SingleColumnDeckView: View {
 }
 
 
-enum ChromePalette {
-    static let canvas = Color(red: 0.055, green: 0.06, blue: 0.075)
-    static let rail = Color(red: 0.075, green: 0.08, blue: 0.10)
-    static let panel = Color(red: 0.105, green: 0.11, blue: 0.135)
-    static let control = Color.white.opacity(0.075)
-    static let controlStrong = Color.white.opacity(0.12)
-    static let stroke = Color.white.opacity(0.075)
-    static let accent = Color(red: 0.24, green: 0.74, blue: 0.57)
-}
-
 let accountTileColors: [Color] = [
-    Color(red: 0.32, green: 0.55, blue: 0.95),
-    Color(red: 0.55, green: 0.36, blue: 0.95),
-    Color(red: 0.22, green: 0.72, blue: 0.56),
-    Color(red: 0.95, green: 0.50, blue: 0.24),
-    Color(red: 0.88, green: 0.30, blue: 0.48),
-    Color(red: 0.20, green: 0.70, blue: 0.82)
+    Color(hex: 0x2E7085),
+    Color(hex: 0x5A6B44),
+    Color(hex: 0xC85A3E),
+    Color(hex: 0xC9954A),
+    Color(hex: 0x7A8B67),
+    Color(hex: 0x76543F)
 ]
 
 let defaultPaneIcon = "bubble.left.and.bubble.right"
@@ -229,6 +278,7 @@ private let paneIconChoices = [
 
 @MainActor
 struct AccountRailView: View {
+    @Environment(\.chatDeckPalette) private var palette
     @ObservedObject var deck: DeckModel
 
     private var expanded: Bool { !deck.railCollapsed && deck.railExpandedWidth >= 96 }
@@ -249,7 +299,7 @@ struct AccountRailView: View {
                             .frame(minWidth: 22)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .background(Color(red: 0.92, green: 0.18, blue: 0.28), in: Capsule())
+                            .background(palette.badge, in: Capsule())
                     }
                 }
                 .padding(.horizontal, 5)
@@ -275,13 +325,13 @@ struct AccountRailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 8)
-                        .background(ChromePalette.control, in: RoundedRectangle(cornerRadius: 10))
+                        .background(palette.control, in: RoundedRectangle(cornerRadius: 10))
                 } else {
                     Image(systemName: "plus")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 40, height: 40)
-                        .background(ChromePalette.control, in: RoundedRectangle(cornerRadius: 12))
+                        .background(palette.control, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .buttonStyle(.plain)
@@ -295,20 +345,21 @@ struct AccountRailView: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
                     .frame(width: expanded ? 34 : 30, height: 28)
-                    .background(ChromePalette.control, in: RoundedRectangle(cornerRadius: 8))
+                    .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
                     .frame(maxWidth: expanded ? .infinity : nil)
             }
             .buttonStyle(.plain)
             .help(expanded ? "Minimizar barra de contas" : "Expandir barra de contas")
         }
-        .padding(.horizontal, expanded ? 9 : 7)
+        .padding(.horizontal, expanded ? 7 : 7)
         .padding(.vertical, 10)
-        .background(ChromePalette.rail)
+        .background(palette.rail)
     }
 }
 
 @MainActor
 struct AccountRailRow: View {
+    @Environment(\.chatDeckPalette) private var palette
     @ObservedObject var pane: WebPane
     let selected: Bool
     let expanded: Bool
@@ -334,12 +385,12 @@ struct AccountRailRow: View {
                         if pane.unread > 0 {
                             Text("\(pane.unread) não \(pane.unread == 1 ? "lida" : "lidas")")
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.62))
+                                .foregroundStyle(palette.secondaryText)
                                 .lineLimit(1)
                         } else {
                             Text(pane.panel.url.host ?? "")
                                 .font(.system(size: 12.5, weight: .regular))
-                                .foregroundStyle(.white.opacity(0.30))
+                                .foregroundStyle(palette.tertiaryText)
                                 .lineLimit(1)
                         }
                     }
@@ -350,9 +401,9 @@ struct AccountRailRow: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
-                .background(rowBackground(cornerRadius: 10))
+                .background(rowBackground(cornerRadius: 12))
                 .overlay(alignment: .trailing) { selectionIndicator(cornerRadius: 3) }
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .contentShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 ZStack(alignment: .topTrailing) {
                     accountIcon(size: 40)
@@ -382,70 +433,27 @@ struct AccountRailRow: View {
             .frame(minWidth: size == 12 ? 21 : 24)
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
-            .background(Color(red: 0.92, green: 0.18, blue: 0.28), in: Capsule())
+            .background(palette.badge, in: Capsule())
             .overlay {
-                Capsule().stroke(ChromePalette.rail, lineWidth: 1.5)
+                Capsule().stroke(palette.rail, lineWidth: 1.5)
             }
     }
 
     private func rowBackground(cornerRadius: Double) -> some View {
         RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(selected ? ChromePalette.accent.opacity(0.18) : Color.white.opacity(selected ? 0.09 : 0.045))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .stroke(selected ? ChromePalette.accent.opacity(0.38) : Color.white.opacity(0.045), lineWidth: 1)
-            }
+            .fill(selected ? palette.accent.opacity(0.18) : palette.primaryText.opacity(selected ? 0.09 : 0.045))
     }
 
     private func selectionIndicator(cornerRadius: Double) -> some View {
         RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(selected ? ChromePalette.accent : Color.clear)
+            .fill(selected ? palette.accent : Color.clear)
             .frame(width: 3)
             .padding(.vertical, 8)
             .padding(.trailing, 1)
     }
 
-    private var tileColor: Color {
-        let hash = pane.panel.id.uuidString.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return accountTileColors[hash % accountTileColors.count]
-    }
-
     private func accountIcon(size: Double) -> some View {
-        ZStack {
-            if usesSiteIcon {
-                RoundedRectangle(cornerRadius: size * 0.3)
-                    .fill(Color.white.opacity(0.94))
-            } else {
-                RoundedRectangle(cornerRadius: size * 0.3)
-                    .fill(
-                        LinearGradient(
-                            colors: [tileColor.opacity(0.92), tileColor.opacity(0.68)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-
-            if usesSiteIcon, let favicon = pane.favicon {
-                Image(nsImage: favicon)
-                    .resizable()
-                    .interpolation(.high)
-                    .antialiased(true)
-                    .aspectRatio(contentMode: .fit)
-                    .padding(size * 0.16)
-            } else {
-                Image(systemName: pane.panel.icon)
-                    .font(.system(size: size * 0.43, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
-        .overlay {
-            RoundedRectangle(cornerRadius: size * 0.3)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.20), radius: 3, x: 0, y: 1)
+        PaneIconView(pane: pane, size: size)
     }
 
 }
@@ -453,6 +461,7 @@ struct AccountRailRow: View {
 
 @MainActor
 struct PaneView: View {
+    @Environment(\.chatDeckPalette) private var palette
     @ObservedObject var pane: WebPane
     let canClose: Bool
     let close: () -> Void
@@ -462,22 +471,14 @@ struct PaneView: View {
     @State private var name = ""
     @State private var address = ""
     @State private var icon = "bubble.left.and.bubble.right"
+    @State private var iconImage: Data?
     @State private var showName = true
     @State private var invalid = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
-                if pane.panel.icon == defaultPaneIcon, let favicon = pane.favicon {
-                    Image(nsImage: favicon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 14, height: 14)
-                } else {
-                    Image(systemName: pane.panel.icon)
-                        .foregroundStyle(.tint)
-                        .font(.system(size: 12))
-                }
+                PaneIconView(pane: pane, size: 17, cornerRadius: 5)
                 Text(pane.panel.name)
                     .font(.system(size: 17, weight: .semibold))
                     .lineLimit(1)
@@ -488,7 +489,7 @@ struct PaneView: View {
                         .frame(minWidth: 20)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(Color.red, in: Capsule())
+                        .background(palette.badge, in: Capsule())
                         .accessibilityLabel("\(pane.unread) não lidas")
                 }
                 Spacer(minLength: 2)
@@ -518,14 +519,14 @@ struct PaneView: View {
                 }
                 .padding(.horizontal, 3)
                 .padding(.vertical, 2)
-                .background(ChromePalette.controlStrong, in: Capsule())
+                .background(palette.controlStrong, in: Capsule())
                 Menu {
                     Button(pane.panel.zen ? "Desativar modo Zen" : "Ativar modo Zen") {
                         pane.setZen(!pane.panel.zen)
                     }
                     Divider()
                     Button(pane.panel.showName ? "Ocultar nome na barra" : "Mostrar nome na barra") {
-                        pane.setAppearance(icon: pane.panel.icon, showName: !pane.panel.showName)
+                        pane.setAppearance(icon: pane.panel.icon, showName: !pane.panel.showName, iconImage: pane.panel.iconImage)
                     }
                     Divider()
                     Button("Aumentar zoom") { pane.zoom(pane.panel.zoom + 0.1) }
@@ -549,7 +550,7 @@ struct PaneView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12, weight: .bold))
                         .frame(width: 24, height: 24)
-                        .background(ChromePalette.controlStrong, in: RoundedRectangle(cornerRadius: 7))
+                        .background(palette.controlStrong, in: RoundedRectangle(cornerRadius: 7))
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -558,7 +559,7 @@ struct PaneView: View {
             }
             .padding(.horizontal, 11)
             .frame(height: 37)
-            .background(ChromePalette.panel)
+            .background(palette.panel)
 
             if let error = pane.error {
                 HStack(spacing: 8) {
@@ -580,9 +581,9 @@ struct PaneView: View {
             WebSurface(webView: pane.webView)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(ChromePalette.panel.opacity(0.42))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: Color.black.opacity(0.24), radius: 8, x: 0, y: 2)
+        .background(palette.panel.opacity(0.42))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 5)
         .padding(3)
         .onHover { inside in
             if inside { activate() }
@@ -596,6 +597,35 @@ struct PaneView: View {
                     ForEach(paneIconChoices, id: \.self) { choice in
                         Label(choiceLabel(choice), systemImage: choice).tag(choice)
                     }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Imagem personalizada")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        if let iconImage, let image = NSImage(data: iconImage) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 42, height: 42)
+                                .clipShape(RoundedRectangle(cornerRadius: 11))
+                        } else {
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(palette.control)
+                                .frame(width: 42, height: 42)
+                                .overlay {
+                                    Image(systemName: "photo")
+                                        .foregroundStyle(.secondary)
+                                }
+                        }
+                        Button("Escolher imagem…") { chooseIconImage() }
+                        if iconImage != nil {
+                            Button("Remover") { iconImage = nil }
+                        }
+                    }
+                    Text("A imagem substitui o símbolo e o favicon nesta aba. Ela é redimensionada localmente para um ícone pequeno.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Toggle("Mostrar nome ao lado do ícone", isOn: $showName)
                 Text("A página é recarregada dentro deste painel; nenhuma janela separada será aberta.")
@@ -616,7 +646,7 @@ struct PaneView: View {
                             return
                         }
                         pane.rename(name)
-                        pane.setAppearance(icon: icon, showName: showName)
+                        pane.setAppearance(icon: icon, showName: showName, iconImage: iconImage)
                         pane.navigate(url)
                         editing = false
                     }
@@ -648,10 +678,71 @@ struct PaneView: View {
         }
     }
 
+
+    private func chooseIconImage() {
+        let openPanel = NSOpenPanel()
+        openPanel.title = "Escolher imagem do ícone"
+        openPanel.allowedContentTypes = [.image]
+        openPanel.allowsMultipleSelection = false
+        openPanel.canChooseDirectories = false
+        openPanel.canChooseFiles = true
+        guard openPanel.runModal() == .OK,
+              let url = openPanel.url,
+              let image = NSImage(contentsOf: url),
+              let data = normalizedIconImageData(image) else { return }
+        iconImage = data
+    }
+
+    private func normalizedIconImageData(_ image: NSImage) -> Data? {
+        let side = 128
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: side,
+            pixelsHigh: side,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return nil }
+
+        NSGraphicsContext.saveGraphicsState()
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            NSGraphicsContext.restoreGraphicsState()
+            return nil
+        }
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        NSColor.clear.setFill()
+        NSRect(x: 0, y: 0, width: side, height: side).fill()
+
+        let sourceSize = image.size
+        if sourceSize.width > 0, sourceSize.height > 0 {
+            let scale = min(CGFloat(side) / sourceSize.width, CGFloat(side) / sourceSize.height)
+            let target = NSRect(
+                x: (CGFloat(side) - sourceSize.width * scale) / 2,
+                y: (CGFloat(side) - sourceSize.height * scale) / 2,
+                width: sourceSize.width * scale,
+                height: sourceSize.height * scale
+            )
+            image.draw(
+                in: target,
+                from: NSRect(origin: .zero, size: sourceSize),
+                operation: .sourceOver,
+                fraction: 1
+            )
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .png, properties: [:])
+    }
+
     private func beginEdit() {
         name = pane.panel.name
         address = pane.panel.url.absoluteString
         icon = pane.panel.icon
+        iconImage = pane.panel.iconImage
         showName = pane.panel.showName
         invalid = false
         editing = true

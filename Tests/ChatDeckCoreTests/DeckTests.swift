@@ -25,7 +25,7 @@ final class DeckTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = DeckStorage(defaults: defaults)
         XCTAssertEqual(store.load().count, 1)
-        let a = Panel(name: "Empresa", url: URL(string: "https://chat.google.com/u/1/")!, zoom: 0.75, weight: 2)
+        let a = Panel(name: "Empresa", url: URL(string: "https://chat.google.com/u/1/")!, zoom: 0.75, weight: 2, iconImage: Data([0x89, 0x50, 0x4e, 0x47]))
         let b = Panel(name: "Pessoal")
         XCTAssertNotEqual(a.id, b.id)
         store.save([a, b])

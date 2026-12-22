@@ -139,7 +139,7 @@ final class MiniRailController: NSObject, ObservableObject {
     private func contentSize() -> CGSize {
         guard let deck else { return CGSize(width: 116, height: 56) }
         if collapsed { return CGSize(width: 110, height: 56) }
-        let width = min(430, 71 + Double(deck.panes.count) * 50)
+        let width = min(560, 215 + Double(deck.panes.count) * 50)
         return CGSize(width: width, height: 56)
     }
 }
@@ -149,6 +149,7 @@ struct MiniRailView: View {
     @ObservedObject var deck: DeckModel
     @ObservedObject var controller: MiniRailController
 
+    private var palette: ThemePalette { deck.appTheme.palette }
     private var totalUnread: Int { deck.panes.map(\.unread).reduce(0, +) }
 
     var body: some View {
@@ -157,11 +158,11 @@ struct MiniRailView: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ChromePalette.accent)
+                        .foregroundStyle(palette.accent)
                         .frame(width: 34, height: 34)
-                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background(palette.control, in: Circle())
                     if totalUnread > 0 {
-                        MiniUnreadBadge(count: totalUnread)
+                        MiniUnreadBadge(count: totalUnread, palette: palette)
                             .offset(x: 6, y: -5)
                     }
                 }
@@ -170,7 +171,7 @@ struct MiniRailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(deck.panes) { pane in
-                            MiniAccountButton(pane: pane) {
+                            MiniAccountButton(pane: pane, palette: palette) {
                                 deck.activate(pane)
                                 controller.restoreMainWindow()
                             }
@@ -179,25 +180,52 @@ struct MiniRailView: View {
                     .padding(.horizontal, 1)
                 }
 
+                MiniMenuButton(
+                    systemName: "paintpalette.fill",
+                    palette: palette,
+                    helpText: "Tema da interface",
+                    items: AppTheme.allCases.map { theme in
+                        NativeMenuItem(title: theme.title, isSelected: deck.appTheme == theme) {
+                            deck.setTheme(theme)
+                        }
+                    }
+                )
+
+                MiniMenuButton(
+                    systemName: deck.layoutMode == .split ? "rectangle.split.2x1.fill" : "rectangle.fill",
+                    palette: palette,
+                    helpText: "Modo de layout",
+                    items: [
+                        NativeMenuItem(title: "Automático responsivo", isSelected: deck.layoutMode == .automatic) {
+                            deck.setLayoutMode(.automatic)
+                        },
+                        NativeMenuItem(title: "Uma coluna com abas", isSelected: deck.layoutMode == .single) {
+                            deck.setLayoutMode(.single)
+                        },
+                        NativeMenuItem(title: "Colunas lado a lado", isSelected: deck.layoutMode == .split) {
+                            deck.setLayoutMode(.split)
+                        },
+                    ]
+                )
+
+                MiniActionButton(systemName: "plus", palette: palette, helpText: "Adicionar janela") {
+                    deck.add()
+                    controller.restoreMainWindow()
+                }
+
                 Rectangle()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(palette.stroke)
                     .frame(width: 1, height: 30)
             }
 
-            Button { controller.toggleCollapsed() } label: {
-                Image(systemName: controller.collapsed ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .frame(width: 24, height: 30)
-                    .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            MiniActionButton(systemName: controller.collapsed ? "chevron.up" : "chevron.down", palette: palette, helpText: controller.collapsed ? "Expandir mini-barra" : "Minimizar mini-barra") {
+                controller.toggleCollapsed()
             }
-            .buttonStyle(.plain)
-            .help(controller.collapsed ? "Expandir mini-barra" : "Minimizar mini-barra")
 
             HStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { _ in
                     Capsule()
-                        .fill(Color.white.opacity(0.34))
+                        .fill(palette.tertiaryText)
                         .frame(width: 2, height: 14)
                 }
             }
@@ -207,64 +235,82 @@ struct MiniRailView: View {
         }
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ChromePalette.rail.opacity(0.94), in: Capsule())
+        .background(palette.rail.opacity(0.94), in: Capsule())
         .shadow(color: Color.black.opacity(0.34), radius: 14, x: 0, y: 5)
+    }
+}
+
+@MainActor
+struct MiniActionButton: View {
+    let systemName: String
+    let palette: ThemePalette
+    let helpText: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(palette.primaryText)
+                .frame(width: 36, height: 36)
+        }
+        .buttonStyle(.plain)
+        .background(hovering ? palette.controlStrong : palette.control, in: Circle())
+        .scaleEffect(hovering ? 1.08 : 1)
+        .brightness(hovering ? 0.06 : 0)
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .onHover { hovering = $0 }
+        .help(Text(helpText))
+    }
+}
+
+@MainActor
+struct MiniMenuButton: View {
+    let systemName: String
+    let palette: ThemePalette
+    let helpText: String
+    let items: [NativeMenuItem]
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            presentMenu()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(palette.primaryText)
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .background(hovering ? palette.controlStrong : palette.control, in: Circle())
+        .scaleEffect(hovering ? 1.08 : 1)
+        .brightness(hovering ? 0.06 : 0)
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .onHover { hovering = $0 }
+        .help(Text(helpText))
+    }
+
+    private func presentMenu() {
+        presentNativeMenu(items: items)
     }
 }
 
 @MainActor
 struct MiniAccountButton: View {
     @ObservedObject var pane: WebPane
+    let palette: ThemePalette
     let action: () -> Void
-
-    private var usesSiteIcon: Bool {
-        pane.favicon != nil && pane.panel.icon == defaultPaneIcon
-    }
-
-    private var tileColor: Color {
-        let hash = pane.panel.id.uuidString.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return accountTileColors[hash % accountTileColors.count]
-    }
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                ZStack {
-                    if usesSiteIcon {
-                        RoundedRectangle(cornerRadius: 11)
-                            .fill(Color.white.opacity(0.94))
-                    } else {
-                        RoundedRectangle(cornerRadius: 11)
-                            .fill(
-                                LinearGradient(
-                                    colors: [tileColor.opacity(0.94), tileColor.opacity(0.68)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-
-                    if usesSiteIcon, let favicon = pane.favicon {
-                        Image(nsImage: favicon)
-                            .resizable()
-                            .interpolation(.high)
-                            .aspectRatio(contentMode: .fit)
-                            .padding(5)
-                    } else {
-                        Image(systemName: pane.panel.icon)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 11))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 11)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                }
+                PaneIconView(pane: pane, size: 36)
 
                 if pane.unread > 0 {
-                    MiniUnreadBadge(count: pane.unread)
+                    MiniUnreadBadge(count: pane.unread, palette: palette)
                         .offset(x: 6, y: -5)
                 }
             }
@@ -272,12 +318,17 @@ struct MiniAccountButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .scaleEffect(hovering ? 1.09 : 1)
+        .brightness(hovering ? 0.08 : 0)
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .onHover { hovering = $0 }
         .help(pane.unread > 0 ? "\(pane.panel.name) — \(pane.unread) não lidas" : pane.panel.name)
     }
 }
 
 struct MiniUnreadBadge: View {
     let count: Int
+    let palette: ThemePalette
 
     var body: some View {
         Text(count > 99 ? "99+" : String(count))
@@ -286,9 +337,9 @@ struct MiniUnreadBadge: View {
             .frame(minWidth: 19)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(Color(red: 0.92, green: 0.18, blue: 0.28), in: Capsule())
+            .background(palette.badge, in: Capsule())
             .overlay {
-                Capsule().stroke(ChromePalette.rail, lineWidth: 1.5)
+                Capsule().stroke(palette.rail, lineWidth: 1.5)
             }
     }
 }
